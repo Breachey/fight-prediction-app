@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.35.0 - 2026-12-04
+
+### Added
+
+- Show a shared site view count in the sign-in and signed-in footers.
+- Show fighter likes, dislikes, and your most recent resolved pick on portraits, with brief reactions and reduced-motion badges.
+- Document the product and design system in `PRODUCT.md` and `DESIGN.md` and configure Impeccable design checks.
+
+### Changed
+
+- Browse large event posters in a swipeable carousel, with the schedule in a bottom fade and a link to the fight card.
+- Move the UFC schedule subscription to the signed-in footer.
+- Give mobile fight cards nearly the full screen width and larger fighter portraits. Center fight headings and names, mark comparable stat advantages in green, and use Bangers for gold nicknames and playful weight classes.
+- Group event and fight admin tools into clearer, collapsible panels.
+
+### Fixed
+
+- Align expanded stats across both corners when fighter names, nicknames, and other details wrap differently.
+- Offer a retry when the fight vote list fails to load.
+
 ## 0.34.6 - 2026-10-30
 
 ### Changed

@@ -1,0 +1,6 @@
+{
+  "files": ["Client/index.html"],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}

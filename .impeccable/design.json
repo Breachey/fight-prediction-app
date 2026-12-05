@@ -1,0 +1,342 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T04:40:52Z",
+  "title": "Fight Picks Design System",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Persian Blue",
+        "tonalRamp": [
+          "oklch(15% 0.0515 271.5)",
+          "oklch(24% 0.0833 271.5)",
+          "oklch(34% 0.1269 271.5)",
+          "oklch(45% 0.1645 271.5)",
+          "oklch(57% 0.1903 271.5)",
+          "oklch(69% 0.1566 271.5)",
+          "oklch(82% 0.0951 271.5)",
+          "oklch(95% 0.0238 271.5)"
+        ]
+      },
+      "red": {
+        "role": "primary",
+        "displayName": "Burnt Tangerine",
+        "tonalRamp": [
+          "oklch(15% 0.0611 29.4)",
+          "oklch(24% 0.0986 29.4)",
+          "oklch(34% 0.1503 29.4)",
+          "oklch(45% 0.1949 29.4)",
+          "oklch(57% 0.2254 29.4)",
+          "oklch(69% 0.1855 29.4)",
+          "oklch(82% 0.1127 29.4)",
+          "oklch(95% 0.0282 29.4)"
+        ]
+      },
+      "pink": {
+        "role": "secondary",
+        "displayName": "Cotton Candy",
+        "tonalRamp": [
+          "oklch(15% 0.0285 9.1)",
+          "oklch(24% 0.0460 9.1)",
+          "oklch(34% 0.0701 9.1)",
+          "oklch(45% 0.0910 9.1)",
+          "oklch(57% 0.1052 9.1)",
+          "oklch(69% 0.0866 9.1)",
+          "oklch(82% 0.0526 9.1)",
+          "oklch(95% 0.0132 9.1)"
+        ]
+      },
+      "black": {
+        "role": "neutral",
+        "displayName": "Black",
+        "tonalRamp": [
+          "oklch(15% 0.0077 29.2)",
+          "oklch(24% 0.0124 29.2)",
+          "oklch(34% 0.0190 29.2)",
+          "oklch(45% 0.0246 29.2)",
+          "oklch(57% 0.0284 29.2)",
+          "oklch(69% 0.0234 29.2)",
+          "oklch(82% 0.0142 29.2)",
+          "oklch(95% 0.0036 29.2)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "tonalRamp": [
+          "oklch(15% 0.0007 308.4)",
+          "oklch(24% 0.0012 308.4)",
+          "oklch(34% 0.0018 308.4)",
+          "oklch(45% 0.0023 308.4)",
+          "oklch(57% 0.0027 308.4)",
+          "oklch(69% 0.0022 308.4)",
+          "oklch(82% 0.0014 308.4)",
+          "oklch(95% 0.0003 308.4)"
+        ]
+      },
+      "bg-secondary": {
+        "role": "neutral",
+        "displayName": "Secondary background",
+        "tonalRamp": [
+          "oklch(15% 0.0012 308.1)",
+          "oklch(24% 0.0019 308.1)",
+          "oklch(34% 0.0029 308.1)",
+          "oklch(45% 0.0037 308.1)",
+          "oklch(57% 0.0043 308.1)",
+          "oklch(69% 0.0035 308.1)",
+          "oklch(82% 0.0022 308.1)",
+          "oklch(95% 0.0005 308.1)"
+        ]
+      },
+      "bg-tertiary": {
+        "role": "neutral",
+        "displayName": "Tertiary background",
+        "tonalRamp": [
+          "oklch(15% 0.0017 314.7)",
+          "oklch(24% 0.0028 314.7)",
+          "oklch(34% 0.0043 314.7)",
+          "oklch(45% 0.0055 314.7)",
+          "oklch(57% 0.0064 314.7)",
+          "oklch(69% 0.0053 314.7)",
+          "oklch(82% 0.0032 314.7)",
+          "oklch(95% 0.0008 314.7)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "tonalRamp": [
+          "oklch(15% 0.0011 308.2)",
+          "oklch(24% 0.0018 308.2)",
+          "oklch(34% 0.0028 308.2)",
+          "oklch(45% 0.0036 308.2)",
+          "oklch(57% 0.0042 308.2)",
+          "oklch(69% 0.0034 308.2)",
+          "oklch(82% 0.0021 308.2)",
+          "oklch(95% 0.0005 308.2)"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "Button surface",
+        "tonalRamp": [
+          "oklch(15% 0.0017 314.7)",
+          "oklch(24% 0.0028 314.7)",
+          "oklch(34% 0.0042 314.7)",
+          "oklch(45% 0.0054 314.7)",
+          "oklch(57% 0.0063 314.7)",
+          "oklch(69% 0.0052 314.7)",
+          "oklch(82% 0.0031 314.7)",
+          "oklch(95% 0.0008 314.7)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field surface",
+        "tonalRamp": [
+          "oklch(15% 0.0009 325.8)",
+          "oklch(24% 0.0014 325.8)",
+          "oklch(34% 0.0021 325.8)",
+          "oklch(45% 0.0027 325.8)",
+          "oklch(57% 0.0032 325.8)",
+          "oklch(69% 0.0026 325.8)",
+          "oklch(82% 0.0016 325.8)",
+          "oklch(95% 0.0004 325.8)"
+        ]
+      },
+      "nav-active": {
+        "role": "neutral",
+        "displayName": "Active navigation",
+        "tonalRamp": [
+          "oklch(15% 0.0017 314.7)",
+          "oklch(24% 0.0027 314.7)",
+          "oklch(34% 0.0042 314.7)",
+          "oklch(45% 0.0054 314.7)",
+          "oklch(57% 0.0063 314.7)",
+          "oklch(69% 0.0052 314.7)",
+          "oklch(82% 0.0031 314.7)",
+          "oklch(95% 0.0008 314.7)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page": {
+        "displayName": "Page heading",
+        "purpose": "Uppercase headings for top-level views."
+      },
+      "content": {
+        "displayName": "Content heading",
+        "purpose": "Primary sections within a view."
+      },
+      "section": {
+        "displayName": "Section label",
+        "purpose": "Compact labels for Events and Upcoming Fights."
+      },
+      "subsection": {
+        "displayName": "Subsection heading",
+        "purpose": "Panel titles and card groups."
+      },
+      "body": {
+        "displayName": "Interface text",
+        "purpose": "Fields, actions, fighter details, and results."
+      },
+      "fight-display": {
+        "displayName": "Fight card display",
+        "purpose": "Gold fighter nicknames and playful weight-class names."
+      }
+    },
+    "shadows": [
+      {
+        "name": "account-menu",
+        "value": "0 12px 28px rgba(0, 0, 0, 0.35)",
+        "purpose": "Separates the account menu from the shell."
+      },
+      {
+        "name": "pick-confirmation",
+        "value": "0 14px 34px rgba(0, 0, 0, 0.42)",
+        "purpose": "Lifts the current pick feedback above the fight list."
+      },
+      {
+        "name": "dialog",
+        "value": "0 18px 48px rgba(0, 0, 0, 0.5)",
+        "purpose": "Elevates a focused confirmation dialog."
+      },
+      {
+        "name": "sign-in-form",
+        "value": "0 18px 42px rgba(0, 0, 0, 0.32)",
+        "purpose": "Separates the form from the sign-in photograph."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "150ms ease",
+        "purpose": "Fades surface, border, and text states."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "Reduces shared transition and animation durations when requested."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-workspace-tabs",
+        "value": "370px"
+      },
+      {
+        "name": "stacked-confirmation-actions",
+        "value": "520px"
+      },
+      {
+        "name": "wide-event-poster",
+        "value": "700px"
+      },
+      {
+        "name": "desktop-shell",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Default button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Shared dark button with hover, pressed, disabled, and keyboard-focus states.",
+      "html": "<button type=\"button\" class=\"ds-default-button\">Undo</button>",
+      "css": ".ds-default-button { padding: 0.625rem 0.875rem; border: 1px solid var(--glass-button-border, rgba(252,251,253,.15)); border-radius: var(--radius-sm, 8px); background: #1a181b; color: var(--color-white, #fcfbfd); font: inherit; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease; } .ds-default-button:hover { background: #242125; border-color: var(--glass-button-border-hover, rgba(252,251,253,.28)); } .ds-default-button:active { background: #111012; } .ds-default-button:disabled { opacity: .5; cursor: not-allowed; } .ds-default-button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-default-button { transition-duration: 0.01ms; } }"
+    },
+    {
+      "name": "Sign-in submit",
+      "kind": "button",
+      "refersTo": "button-sign-in",
+      "description": "Light submit button for the sign-in form.",
+      "html": "<button type=\"button\" class=\"ds-sign-in-submit\">Log in</button>",
+      "css": ".ds-sign-in-submit { display: block; width: 100%; min-height: 44px; padding: 0.625rem 0.875rem; border: 1px solid rgba(252,251,253,.75); border-radius: var(--radius-sm, 8px); background: var(--color-white, #fcfbfd); color: var(--color-black, #050000); font: inherit; font-weight: 750; cursor: pointer; transition: background-color 150ms ease, opacity 150ms ease; } .ds-sign-in-submit:hover { background: #e9e7ea; } .ds-sign-in-submit:disabled { opacity: .5; cursor: not-allowed; } .ds-sign-in-submit:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-sign-in-submit { transition-duration: 0.01ms; } }"
+    },
+    {
+      "name": "Calendar action",
+      "kind": "button",
+      "refersTo": "button-calendar",
+      "description": "Action in the footer for subscribing to the complete UFC schedule.",
+      "html": "<button type=\"button\" class=\"ds-calendar-button\"><svg aria-hidden=\"true\" width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 2v4m8-4v4M3 10h18m-7 8h6m-3-3v6\"/><path d=\"M21 12V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7\"/></svg>Subscribe to UFC calendar</button>",
+      "css": ".ds-calendar-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid rgba(252,251,253,.25); border-radius: var(--radius-xs, 4px); background: var(--color-black, #050000); color: var(--color-white, #fcfbfd); font: inherit; font-size: .85rem; cursor: pointer; transition: background-color 150ms ease; } .ds-calendar-button svg { flex-shrink: 0; } .ds-calendar-button:hover:not(:disabled), .ds-calendar-button:active:not(:disabled) { background: rgba(252,251,253,.1); } .ds-calendar-button:disabled { opacity: .5; cursor: default; } .ds-calendar-button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-calendar-button { transition-duration: 0.01ms; } }"
+    },
+    {
+      "name": "Phone number field",
+      "kind": "input",
+      "refersTo": "input-phone",
+      "description": "Labeled phone field with dark fill and an offset focus outline.",
+      "html": "<label class=\"ds-phone-label\">Phone number<input class=\"ds-phone-input\" type=\"tel\" autocomplete=\"tel\" placeholder=\"333-333-4444\"></label>",
+      "css": ".ds-phone-label { display: grid; gap: 6px; color: rgba(252,251,253,.72); font-size: .76rem; font-weight: 650; } .ds-phone-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 11px; border: 1px solid rgba(252,251,253,.16); border-radius: var(--radius-sm, 8px); background: #080708; color: var(--color-white, #fcfbfd); font: inherit; transition: border-color 150ms ease, background-color 150ms ease; } .ds-phone-input:hover { border-color: rgba(252,251,253,.28); } .ds-phone-input::placeholder { color: rgba(252,251,253,.32); } .ds-phone-input:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-phone-label, .ds-phone-input { transition-duration: 0.01ms; } }"
+    },
+    {
+      "name": "Mobile workspace navigation",
+      "kind": "nav",
+      "refersTo": "workspace-tab-active",
+      "description": "Four equal-width destinations with a restrained selected surface.",
+      "html": "<nav class=\"ds-workspace-tabs\" aria-label=\"Event workspace\"><button type=\"button\" aria-current=\"page\">Picks</button><button type=\"button\">Prop Pix</button><button type=\"button\">Leaderboard</button><button type=\"button\">Highlights</button></nav>",
+      "css": ".ds-workspace-tabs { container-type: inline-size; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 6px 8px; border-top: 1px solid rgba(252,251,253,.14); background: rgba(5,0,0,.98); box-shadow: 0 -8px 22px rgba(0,0,0,.28); } .ds-workspace-tabs button { min-width: 0; min-height: 38px; padding: 7px 4px; overflow: hidden; border: 0; border-radius: var(--radius-sm, 8px); background: transparent; color: rgba(252,251,253,.58); font: inherit; font-size: .82rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; } .ds-workspace-tabs button:hover, .ds-workspace-tabs button:active, .ds-workspace-tabs button[aria-current=page] { background: #1b191c; color: var(--color-white, #fcfbfd); } @container (max-width: 354px) { .ds-workspace-tabs button { padding-inline: 2px; font-size: .7rem; } } @container (max-width: 315px) { .ds-workspace-tabs button { padding-inline: 0; font-size: .68rem; letter-spacing: -.01em; } } @container (max-width: 285px) { .ds-workspace-tabs button { white-space: normal; overflow-wrap: anywhere; } } .ds-workspace-tabs button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; }"
+    },
+    {
+      "name": "Poster status",
+      "kind": "chip",
+      "refersTo": "event-status",
+      "description": "Short status label in the metadata over the poster fade.",
+      "html": "<span class=\"ds-poster-status\">Coming Soon</span>",
+      "css": ".ds-poster-status { display: inline-flex; align-items: center; color: var(--color-pink, #f99ead); font-size: .75rem; font-weight: 700; line-height: 1.2; }"
+    },
+    {
+      "name": "Text-only event tile",
+      "kind": "card",
+      "refersTo": "event-poster",
+      "description": "Full-size event poster fallback with the same status, name, and schedule metadata.",
+      "html": "<button type=\"button\" class=\"ds-event-tile\" aria-pressed=\"true\"><span class=\"ds-event-status\">Upcoming</span><strong>UFC Fight Night</strong><span>December 5, 2026</span><span>Location TBD</span></button>",
+      "css": ".ds-event-tile { box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; width: min(100%,408px); min-height: clamp(360px,66svh,552px); padding: 16px; border: 2px solid var(--color-pink,#f99ead); border-radius: var(--radius-xl,16px); background: var(--color-bg-tertiary,#171518); color: var(--color-white,#fcfbfd); font: inherit; text-align: left; cursor: pointer; } .ds-event-tile strong { font-size: 1.25rem; line-height: 1.12; font-weight: 780; } .ds-event-tile span { color: rgba(252,251,253,.86); font-size: .75rem; line-height: 1.45; } .ds-event-tile .ds-event-status { color: var(--color-pink,#f99ead); font-weight: 700; } .ds-event-tile:focus-visible { outline: 2px solid var(--color-white,#fcfbfd); outline-offset: -5px; }"
+    },
+    {
+      "name": "Fight card",
+      "kind": "card",
+      "refersTo": "fight-card",
+      "description": "Outer fight panel with bout metadata and labeled corner choices in left-to-right order.",
+      "html": "<article class=\"ds-fight-card\"><div class=\"ds-fight-meta\"><strong>Main Event</strong><span>Lightweight</span></div><div class=\"ds-fight-corners\"><button type=\"button\" class=\"ds-fight-red\">Red corner</button><span aria-hidden=\"true\">VS</span><button type=\"button\" class=\"ds-fight-blue\">Blue corner</button></div></article>",
+      "css": ".ds-fight-card { padding: 14px; border: 1px solid rgba(252,251,253,.13); border-radius: var(--radius-sm, 8px); background: #111012; color: var(--color-white, #fcfbfd); } .ds-fight-meta { display: grid; gap: 4px; padding: 12px; margin-bottom: 16px; border: 1px solid rgba(255,255,255,.2); border-radius: var(--radius-sm, 8px); background: rgba(255,255,255,.08); text-align: center; text-transform: uppercase; } .ds-fight-meta span { color: rgba(252,251,253,.75); font-size: .8rem; } .ds-fight-corners { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; } .ds-fight-corners button { min-height: 44px; padding: 8px; border-radius: var(--radius-xl, 16px); color: inherit; font: inherit; cursor: pointer; } .ds-fight-red { border: 2px solid rgba(233,23,13,.4); background: rgba(233,23,13,.15); } .ds-fight-blue { border: 2px solid rgba(43,49,178,.4); background: rgba(43,49,178,.15); } .ds-fight-red:hover, .ds-fight-red:active { border-color: rgba(233,23,13,.6); background: rgba(233,23,13,.25); } .ds-fight-blue:hover, .ds-fight-blue:active { border-color: rgba(43,49,178,.6); background: rgba(43,49,178,.25); } .ds-fight-corners button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; }"
+    },
+    {
+      "name": "Confirmation dialog",
+      "kind": "custom",
+      "description": "A lifted panel with a short summary and paired cancel and confirm actions.",
+      "html": "<section class=\"ds-confirm-dialog\" role=\"dialog\" aria-labelledby=\"ds-confirm-title\"><h2 id=\"ds-confirm-title\">Confirm change</h2><p>Apply this update to the fight card?</p><div class=\"ds-confirm-actions\"><button type=\"button\">Cancel</button><button type=\"button\" class=\"ds-confirm-action\">Confirm</button></div></section>",
+      "css": ".ds-confirm-dialog { max-width: 460px; padding: 20px; border: 1px solid rgba(252,251,253,.2); border-radius: var(--radius-sm, 8px); background: #111012; color: var(--color-white, #fcfbfd); box-shadow: 0 18px 48px rgba(0,0,0,.5); } .ds-confirm-dialog h2 { margin: 0; font-size: 1.15rem; line-height: 1.3; } .ds-confirm-dialog p { margin: 14px 0 0; color: rgba(252,251,253,.86); line-height: 1.5; } .ds-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; } .ds-confirm-actions button { min-height: 42px; padding: 9px 12px; border: 1px solid rgba(252,251,253,.24); border-radius: var(--radius-xs, 4px); background: transparent; color: inherit; font: inherit; font-weight: 750; cursor: pointer; } .ds-confirm-actions .ds-confirm-action { border-color: rgba(249,158,173,.7); background: rgba(233,23,13,.18); } .ds-confirm-actions button:hover:not(:disabled), .ds-confirm-actions button:active:not(:disabled) { border-color: var(--color-pink, #f99ead); } .ds-confirm-actions button:disabled { cursor: wait; opacity: .6; } @media (max-width: 520px) { .ds-confirm-dialog { padding: 18px; } .ds-confirm-actions { grid-template-columns: 1fr; } .ds-confirm-actions .ds-confirm-action { grid-row: 1; } } .ds-confirm-actions button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Focused event workspace",
+    "overview": "Fight Picks is bold, competitive, and easy to scan. The active event stays in view while players move between making picks, comparing standings, and reviewing highlights. Compact navigation and stable cards make repeated actions predictable during a fight night.\n\nThe logo, event posters, fighter imagery, player cards, and custom avatars carry the personality. The dark shell uses clear text, progressive disclosure, and immediate feedback so names, picks, and results stand out.",
+    "keyCharacteristics": [
+      "Dark, high-contrast surfaces with compact controls and visible states.",
+      "Red on the left and blue on the right throughout two-sided comparisons.",
+      "Full poster artwork, readable fight cards, and a distinct avatar and player-card layer."
+    ],
+    "rules": [
+      {
+        "name": "The Red-Left, Blue-Right Rule",
+        "body": "Keep fighter one and red-corner content on the left and fighter two and blue-corner content on the right. Apply the same ordering to opposing vote columns and comparison lanes at every width. Pair color with labels, icons, position, or visible selection state.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep red on the left and blue on the right in every two-sided fighter, vote, or comparison layout.",
+      "Do give focus, selection, availability, and results a visible cue beyond color.",
+      "Do keep posters fully contained, controls dimensionally stable, and the last action clear of fixed navigation.",
+      "Do reuse the logo palette, shared heading styles, and compact radius tokens."
+    ],
+    "donts": [
+      "Don't use cyan, aqua, neon, or fluorescent accents or make purple or violet a core color, dominant gradient, primary button color, or main background. Reserve yellow, gold, lime, and generic orange for established context-specific uses rather than default accents.",
+      "Don't add decorative accent rails, edge strips, corner bars, or asymmetric borders unless explicitly requested. Avoid tab arcs, curved or thick decorative underlines, and capsule text buttons. Use labels, restrained surface contrast, and thin full borders for state.",
+      "Don't add dominant purple or blue gradients, rainbow effects, decorative orbs, floating circles, or abstract gradient blobs. Keep selected-fighter glows and avatar effects local and avoid large-area backdrop blur on routine surfaces.",
+      "Don't add hover scaling, cascading entrances, routine count-up animation, continuous glows or pulses, or broad `transition: all` rules."
+    ]
+  }
+}

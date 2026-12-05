@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { ArrowDownRight, ArrowUpRight, Check, ChevronDown, Heart, HeartCrack, LockKeyhole, RefreshCw } from 'lucide-react';
 import { API_URL } from './config';
 import { cachedFetchJson, invalidateCache } from './utils/apiCache';
 import { fetchWithAdminSession, hasActiveAdminSession } from './utils/adminSession';
@@ -7,6 +8,7 @@ import { getInitialFightTargetId, getNextUnvotedFightId } from './utils/fightNav
 import {
   formatAverageFightTime,
   formatLastFightRecency,
+  getFighterStatAdvantages,
   getMatchupComparison,
   getMetricScaleRatio,
   parseFighterMetric,
@@ -25,7 +27,7 @@ import PlayerCard from './components/PlayerCard';
 import VoteCard from './components/VoteCard';
 import ConfirmDialog from './components/ConfirmDialog';
 import FighterImage from './components/FighterImage';
-const FightDetailsPanel = lazy(() => import('./components/FightDetailsPanel'));
+import FightAdminControls from './components/FightAdminControls';
 
 const REMINDER_TYPE_BROKEN_HEART = 'broken_heart';
 const REMINDER_TYPE_HEART_EYES = 'heart_eyes';
@@ -33,41 +35,46 @@ const EVENT_STATE_REFRESH_INTERVAL_MS = 15000;
 const PICK_UNDO_WINDOW_MS = 6500;
 const RESULT_TYPE_LABELS = {
   draw: 'Draw',
-  no_contest: 'No Contest',
-};
-const REMINDER_EMOJI_MAP = {
-  [REMINDER_TYPE_BROKEN_HEART]: '💔',
-  [REMINDER_TYPE_HEART_EYES]: '😍'
+  no_contest: 'No contest',
 };
 
-function FighterReminderOverlay({ fighterName, reminderType, animation }) {
-  if (!reminderType) return null;
+function FighterPortraitCue({ kind, icon, label, text }) {
+  const Icon = icon;
+  const markerRef = useRef(null);
+  const [hasEnteredView, setHasEnteredView] = useState(false);
 
-  const isLiked = reminderType === REMINDER_TYPE_HEART_EYES;
-  const emoji = REMINDER_EMOJI_MAP[reminderType] || REMINDER_EMOJI_MAP[REMINDER_TYPE_BROKEN_HEART];
-  const stateLabel = isLiked ? `Liked fighter: ${fighterName}` : `Disliked fighter: ${fighterName}`;
+  useEffect(() => {
+    if (typeof IntersectionObserver !== 'function' || !markerRef.current) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return undefined;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < 0.8) return;
+      setHasEnteredView(true);
+      observer.disconnect();
+    }, { threshold: 0.8 });
+    observer.observe(markerRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <>
-      <div
-        className={`fighter-reminder-badge ${isLiked ? 'is-liked' : 'is-disliked'}`}
-        role="img"
-        aria-label={stateLabel}
-        title={stateLabel}
-      >
-        <span aria-hidden="true">{emoji}</span>
-      </div>
-      {animation && (
-        <div
-          key={animation.nonce}
-          className={`fighter-reaction-animation ${isLiked ? 'is-liked' : 'is-disliked'}`}
-          aria-hidden="true"
-        >
-          <span>{emoji}</span>
-        </div>
+    <span ref={markerRef} className={`fighter-portrait-cue fighter-portrait-cue--${kind}`} aria-hidden="true" title={label}>
+      <span className="fighter-portrait-cue__badge"><Icon size={14} />{text}</span>
+      {hasEnteredView && (
+        <span className="fighter-portrait-cue__reaction">
+          {(text ? [0] : [0, 1, 2]).map((index) => <Icon key={index} size={15} />)}
+        </span>
       )}
-    </>
+    </span>
   );
+}
+
+function FighterStatValue({ edge, children }) {
+  return edge ? (
+    <span className="fighter-stat-advantage" title={edge}>
+      <ArrowUpRight size={12} aria-hidden="true" />
+      {children}<span className="sr-only"> ({edge})</span>
+    </span>
+  ) : <span>{children}</span>;
 }
 
 function FighterFlagBackground({ bornCountry, fightingOutOfCountry }) {
@@ -77,6 +84,7 @@ function FighterFlagBackground({ bornCountry, fightingOutOfCountry }) {
     : '';
   const hasBornCountry = born && born !== 'N/A';
   const hasFightingOutOfCountry = fightingOutOf && fightingOutOf !== 'N/A';
+  if (!hasBornCountry && !hasFightingOutOfCountry) return null;
   const bornCountryCode = getCountryCode(born);
   const fightingOutOfCountryCode = getCountryCode(fightingOutOf);
   const hasSplitFlags = hasBornCountry
@@ -93,14 +101,14 @@ function FighterFlagBackground({ bornCountry, fightingOutOfCountry }) {
   );
 
   return (
-    <div className={`fighter-card-flag-background${hasSplitFlags ? ' is-split' : ''}`}>
+    <span className={`fighter-card-flag-background${hasSplitFlags ? ' is-split' : ''}`} aria-hidden="true">
       {hasSplitFlags ? (
         <>
           {renderFlag(born, 'fighter-card-flag--born')}
           {renderFlag(fightingOutOf, 'fighter-card-flag--fighting-out-of')}
         </>
-      ) : renderFlag(fightingOutOf || born || 'USA', 'fighter-card-flag--single')}
-    </div>
+      ) : renderFlag(hasFightingOutOfCountry ? fightingOutOf : born, 'fighter-card-flag--single')}
+    </span>
   );
 }
 
@@ -206,7 +214,7 @@ function formatFighterLocation(...parts) {
   return locationParts.join(', ') || 'N/A';
 }
 
-function FighterDetailSections({ fight, fighterKey }) {
+function FighterDetailSections({ fight, fighterKey, advantages }) {
   const value = (suffix) => fight?.[`${fighterKey}_${suffix}`];
   const recentForm = parseRecentForm(value('recent_form'));
   const recency = formatLastFightRecency(value('last_fight_date'));
@@ -232,11 +240,15 @@ function FighterDetailSections({ fight, fighterKey }) {
           </div>
           <div className="stat-row">
             <span className="stat-label">Height</span>
-            <span>{convertInchesToHeightString(value('height'))}</span>
+            <FighterStatValue edge={advantages.height === fighterKey && 'Taller'}>
+              {convertInchesToHeightString(value('height'))}
+            </FighterStatValue>
           </div>
           <div className="stat-row">
             <span className="stat-label">Reach</span>
-            <span>{value('reach') ? `${value('reach')}"` : 'N/A'}</span>
+            <FighterStatValue edge={advantages.reach === fighterKey && 'Longer reach'}>
+              {value('reach') ? `${value('reach')}"` : 'N/A'}
+            </FighterStatValue>
           </div>
           <div className="stat-row">
             <span className="stat-label">Weight</span>
@@ -258,7 +270,9 @@ function FighterDetailSections({ fight, fighterKey }) {
           </div>
           <div className="stat-row">
             <span className="stat-label">Streak</span>
-            <span>{value('streak') !== null ? formatStreak(value('streak')) : 'N/A'}</span>
+            <FighterStatValue edge={advantages.streak === fighterKey && 'Stronger streak'}>
+              {value('streak') !== null ? formatStreak(value('streak')) : 'N/A'}
+            </FighterStatValue>
           </div>
         </div>
       </section>
@@ -383,12 +397,20 @@ function PerformanceMetricRow({ fight, metric }) {
   return (
     <div className={`matchup-metric${comparison.comparable ? '' : ' matchup-metric--unavailable'}`}>
       <div className="matchup-metric-heading">
-        <strong className="matchup-value matchup-value--red">{redFormatted}</strong>
+        <strong className="matchup-value matchup-value--red">
+          <FighterStatValue edge={metric.direction !== 'neutral' && comparison.leader === 'red' && 'Stat advantage'}>
+            {redFormatted}
+          </FighterStatValue>
+        </strong>
         <span>
           {metric.label}
           {metric.note && <small>{metric.note}</small>}
         </span>
-        <strong className="matchup-value matchup-value--blue">{blueFormatted}</strong>
+        <strong className="matchup-value matchup-value--blue">
+          <FighterStatValue edge={metric.direction !== 'neutral' && comparison.leader === 'blue' && 'Stat advantage'}>
+            {blueFormatted}
+          </FighterStatValue>
+        </strong>
       </div>
       <div
         className="matchup-edge"
@@ -641,6 +663,7 @@ function Fights({
   refreshToken = 0,
   isEventComplete = false,
   showAIUsers = false,
+  autoFocusInitialFight = true,
 }) {
   const currentSeasonYear = new Date().getFullYear();
   const canManageAdminActions = user_type === 'admin' && hasActiveAdminSession();
@@ -678,14 +701,13 @@ function Fights({
   const [pendingVotes, setPendingVotes] = useState({});
   const [expandedFights, setExpandedFights] = useState({});
   const [fightVotes, setFightVotes] = useState({});
+  const [voteLoadErrors, setVoteLoadErrors] = useState({});
   const [voteCounts, setVoteCounts] = useState({}); // Store vote counts (total + human) for button ratio
   const [recentPick, setRecentPick] = useState(null);
   const [changeableFightId, setChangeableFightId] = useState(null);
   const [pickConfirmation, setPickConfirmation] = useState(null);
   const showAIVotes = showAIUsers;
   const [expandedFightStats, setExpandedFightStats] = useState({});
-  const [expandedAdminControls, setExpandedAdminControls] = useState({});
-  const [editingFight, setEditingFight] = useState(null);
   const [predictionHistory, setPredictionHistory] = useState([]);
   const [rivalryMarkers, setRivalryMarkers] = useState({ pickTwinUserId: null, nemesisUserId: null });
   const [showFloatingVoteProgress, setShowFloatingVoteProgress] = useState(false);
@@ -693,8 +715,6 @@ function Fights({
     const saved = localStorage.getItem(reminderStorageKey);
     return saved ? JSON.parse(saved) : {};
   });
-  const [reminderAnimations, setReminderAnimations] = useState({});
-  const reminderAnimationTimeoutsRef = useRef(new Map());
   const recentPickTimeoutRef = useRef(null);
   const firstFightRef = useRef(null);
   const fightCardRefs = useRef(new Map());
@@ -869,8 +889,6 @@ function Fights({
   }, [allFightsResolved, isEventComplete, refreshEventLiveState]);
 
   useEffect(() => () => {
-    reminderAnimationTimeoutsRef.current.forEach((timeoutId) => clearTimeout(timeoutId));
-    reminderAnimationTimeoutsRef.current.clear();
     if (scheduledFightScrollRef.current !== null) {
       window.cancelAnimationFrame(scheduledFightScrollRef.current);
     }
@@ -911,9 +929,17 @@ function Fights({
     );
   };
 
-  const renderFighterChoiceCard = (fight, fighterKey) => {
+  const renderFighterChoiceCard = (fight, fighterKey, advantages) => {
     const fighterId = fight[`${fighterKey}_id`];
-    const fighterName = fight[`${fighterKey}_name`];
+    const fighterCorner = fighterKey === 'fighter1' ? 'red' : 'blue';
+    const fighterName = fight[`${fighterKey}_name`]
+      || [fight[`${fighterKey}_firstName`], fight[`${fighterKey}_lastName`]].filter(Boolean).join(' ')
+      || (fighterCorner === 'red' ? 'Red corner fighter' : 'Blue corner fighter');
+    const reminderType = getReminderType(fighterId);
+    const isLiked = reminderType === REMINDER_TYPE_HEART_EYES;
+    const reminderLabel = reminderType && (isLiked ? 'Liked fighter' : 'Disliked fighter');
+    const lastVoteOutcome = getLastVoteOutcomeForFighter(fight, fighterId);
+    const historyLabel = lastVoteOutcome && `Last pick: ${lastVoteOutcome}`;
     const isSelected = String(submittedFights[fight.id] || '') === String(fighterId);
     const canChange = String(changeableFightId || '') === String(fight.id);
     const isUnavailable = fight.is_completed || fight.is_canceled;
@@ -924,7 +950,7 @@ function Fights({
         : 'neutral-result'
       : isSelected
         ? 'selected'
-        : (submittedFights[fight.id] && !canChange) ? 'unselected' : '';
+        : '';
     const pickLabel = isUnavailable
       ? `${fighterName}${fight.is_completed ? ', fight complete' : ', fight canceled'}`
       : isSelected && canChange
@@ -934,102 +960,102 @@ function Fights({
           : `Pick ${fighterName}`;
 
     return (
-      <div className={`fighter-card ${resultClassName}`}>
+      <div className={`fighter-card fighter-card--${fighterCorner} ${resultClassName}`}>
         <button
           type="button"
           className="fighter-choice-button"
           onClick={() => handleFighterChoice(fight.id, fighterId, fighterName)}
           disabled={isDisabled}
-          aria-label={pickLabel}
+          aria-label={[pickLabel, reminderLabel, historyLabel].filter(Boolean).join(', ')}
           aria-pressed={isSelected}
           aria-busy={Boolean(pendingVotes[fight.id])}
         >
-          <FighterFlagBackground
-            bornCountry={fight[`${fighterKey}_born_country`]}
-            fightingOutOfCountry={fight[`${fighterKey}_country`]}
-          />
           <div className="fighter-image-container">
+            <FighterFlagBackground
+              bornCountry={fight[`${fighterKey}_born_country`]}
+              fightingOutOfCountry={fight[`${fighterKey}_country`]}
+            />
             <FighterImage
               src={fight[`${fighterKey}_image`]}
-              alt={fighterName}
+              alt=""
               className="fighter-image"
               loading="lazy"
               decoding="async"
             />
-            <FighterReminderOverlay
-              fighterName={fighterName}
-              reminderType={getReminderType(fighterId)}
-              animation={reminderAnimations[String(fighterId)] || null}
-            />
+            {reminderType && (
+              <FighterPortraitCue key={reminderType} kind={isLiked ? 'liked' : 'disliked'}
+                icon={isLiked ? Heart : HeartCrack} label={reminderLabel} />
+            )}
+            {lastVoteOutcome && (
+              <FighterPortraitCue key={lastVoteOutcome} kind={lastVoteOutcome}
+                icon={lastVoteOutcome === 'won' ? ArrowUpRight : ArrowDownRight}
+                label={historyLabel} text={lastVoteOutcome === 'won' ? 'Last pick: W' : 'Last pick: L'} />
+            )}
           </div>
-          <h3 className="fighter-name">
-            <span className="fighter-name-text">{fight[`${fighterKey}_firstName`]}</span>
+          <div className="fighter-choice-details">
+            <span className="fighter-name">{fighterName}</span>
             {fight[`${fighterKey}_nickname`] && (
               <span className="fighter-nickname">{fight[`${fighterKey}_nickname`]}</span>
             )}
-            <span className="fighter-name-text">{fight[`${fighterKey}_lastName`]}</span>
-          </h3>
-          <div className="stat-container">
-            <div className="stat-row">
-              <span className="stat-label">Rank</span>
-              <span>{renderFighterRank(fight[`${fighterKey}_rank`])}</span>
+            <div className="stat-container">
+              <div className="stat-row">
+                <span className="stat-label">Rank</span>
+                <FighterStatValue edge={advantages.rank === fighterKey && 'Higher rank'}>
+                  {renderFighterRank(fight[`${fighterKey}_rank`])}
+                </FighterStatValue>
+              </div>
+              <div className="stat-row">
+                <span className="stat-label">Record</span>
+                <FighterStatValue edge={advantages.record === fighterKey && 'Higher career win rate'}>
+                  {fight[`${fighterKey}_record`] || 'N/A'}
+                </FighterStatValue>
+              </div>
+              <div className="stat-row odds-row">
+                <span className="stat-label">Odds</span>
+                <FighterStatValue edge={advantages.odds === fighterKey && 'Market favorite'}>
+                  {fight[`${fighterKey}_odds`] || 'N/A'}
+                </FighterStatValue>
+              </div>
             </div>
-            <div className="stat-row">
-              <span className="stat-label">Record</span>
-              <span>{fight[`${fighterKey}_record`] ? fight[`${fighterKey}_record`].split('-').join(' - ') : 'N/A'}</span>
-            </div>
-            <div className="stat-row odds-row">
-              <span className="stat-label">Odds</span>
-              <span className={parseInt(fight[`${fighterKey}_odds`], 10) < 0 ? 'favorite-odds' : 'underdog-odds'}>
-                {fight[`${fighterKey}_odds`] || 'N/A'}
-              </span>
+            <div className="fighter-choice-status">
+              {resultClassName === 'winner' && <span className="fighter-result-badge">Winner</span>}
+              {isSelected && <span className="vote-badge"><Check size={13} aria-hidden="true" /> Your pick</span>}
+              {!isDisabled && !isSelected && <span className="fighter-pick-label">{canChange ? 'Change pick' : 'Pick'}</span>}
             </div>
           </div>
-          {isSelected && <div className="vote-badge">Your Pick</div>}
         </button>
 
         {expandedFightStats[fight.id] && (
           <div className="expanded-stats">
-            <FighterDetailSections fight={fight} fighterKey={fighterKey} />
+            <FighterDetailSections fight={fight} fighterKey={fighterKey} advantages={advantages} />
             <FinishMethodBreakdown fight={fight} fighterKey={fighterKey} />
-            {(() => {
-              const lastVoteOutcome = getLastVoteOutcomeForFighter(fight, fighterId);
-              return lastVoteOutcome ? (
+            <div className="fighter-personal-stats">
+              {lastVoteOutcome && (
                 <div className="last-vote-outcome">
                   Last time you voted for this fighter, they {lastVoteOutcome}.
                 </div>
-              ) : null;
-            })()}
-            {hasVoteReminder(fighterId) && (
-              <div className="vote-reminder-status">
-                {getReminderStatusMessage(fighterId)}
-              </div>
-            )}
-            <div className="vote-reminder-controls">
-              <span className="vote-reminder-prompt">Your take</span>
-              <div className="vote-reminder-options">
-                <button
-                  type="button"
-                  className={`vote-reminder-button ${getReminderType(fighterId) === REMINDER_TYPE_BROKEN_HEART ? 'active active-broken-heart' : ''}`}
-                  onClick={() => toggleVoteReminderType(fighterId, fighterName, REMINDER_TYPE_BROKEN_HEART)}
-                  aria-label={`Dislike ${fighterName}`}
-                  aria-pressed={getReminderType(fighterId) === REMINDER_TYPE_BROKEN_HEART}
-                  title="Dislike fighter"
-                >
-                  <span aria-hidden="true">💔</span>
-                  <span>Dislike</span>
-                </button>
-                <button
-                  type="button"
-                  className={`vote-reminder-button ${getReminderType(fighterId) === REMINDER_TYPE_HEART_EYES ? 'active active-heart-eyes' : ''}`}
-                  onClick={() => toggleVoteReminderType(fighterId, fighterName, REMINDER_TYPE_HEART_EYES)}
-                  aria-label={`Like ${fighterName}`}
-                  aria-pressed={getReminderType(fighterId) === REMINDER_TYPE_HEART_EYES}
-                  title="Like fighter"
-                >
-                  <span aria-hidden="true">😍</span>
-                  <span>Like</span>
-                </button>
+              )}
+              {reminderType && (
+                <div className="vote-reminder-status">
+                  {getReminderStatusMessage(fighterId)}
+                </div>
+              )}
+              <div className="vote-reminder-controls">
+                <span className="vote-reminder-prompt">Your take</span>
+                <div className="vote-reminder-options">
+                  <button type="button" className={`vote-reminder-button ${reminderType === REMINDER_TYPE_BROKEN_HEART ? 'active active-broken-heart' : ''}`}
+                    onClick={() => toggleVoteReminderType(fighterId, fighterName, REMINDER_TYPE_BROKEN_HEART)}
+                    aria-label={`Dislike ${fighterName}`} aria-pressed={reminderType === REMINDER_TYPE_BROKEN_HEART}>
+                    <HeartCrack size={15} aria-hidden="true" />
+                    <span>Dislike</span>
+                  </button>
+                  <button type="button" className={`vote-reminder-button ${isLiked ? 'active active-heart-eyes' : ''}`}
+                    onClick={() => toggleVoteReminderType(fighterId, fighterName, REMINDER_TYPE_HEART_EYES)}
+                    aria-label={`Like ${fighterName}`} aria-pressed={isLiked}>
+                    <Heart size={15} aria-hidden="true" />
+                    <span>Like</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1038,92 +1064,35 @@ function Fights({
     );
   };
 
-  // Admin function to handle fight result updates
-  const handleResultUpdate = async (fightId, winner, resultType = winner ? 'winner' : null) => {
-    try {
-      const response = await fetchWithAdminSession(`${API_URL}/ufc_full_fight_card/${fightId}/result`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ winner, result_type: resultType }),
-      });
+  const updateFightAsAdmin = async (fightId, action, body) => {
+    const response = await fetchWithAdminSession(`${API_URL}/ufc_full_fight_card/${fightId}/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`Fight ${action} request failed (${response.status})`);
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('API Error:', response.status, errorText);
-        throw new Error('Failed to update fight result');
-      }
+    const updatedFight = await response.json();
+    if (String(activeEventIdRef.current) === String(eventId)) {
+      setFights((current) => current.map((fight) => {
+        if (fight.id !== fightId) return fight;
+        if (action === 'cancel') return updatedFight;
 
-      const updatedFight = await response.json();
-
-      // Find the existing fight to merge missing fields
-      const existingFight = fights.find(fight => fight.id === fightId);
-
-      // Merge while preserving existing values when updated ones are null/undefined
-      const mergedFight = { ...existingFight };
-      Object.keys(updatedFight).forEach(key => {
-        const val = updatedFight[key];
-        if (val !== null && val !== undefined) {
-          mergedFight[key] = val;
-        }
-      });
-      // Null is meaningful for draws, no contests, and cleared results.
-      mergedFight.winner = updatedFight.winner ?? null;
-      mergedFight.result_type = updatedFight.result_type ?? null;
-      mergedFight.is_completed = Boolean(updatedFight.is_completed);
-
-      setFights(fights.map(fight => 
-        fight.id === fightId ? mergedFight : fight
-      ));
-      invalidateLeaderboardCaches(mergedFight.event_id || eventId);
-      onLeaderboardRefresh?.();
-      setEditingFight(null);
-    } catch (err) {
-      console.error('Error updating fight result:', err);
-      setError('Failed to update fight result');
+        // Keep matchup details from the current card when the result response omits them.
+        const resultFields = Object.fromEntries(
+          Object.entries(updatedFight).filter(([, value]) => value != null)
+        );
+        return {
+          ...fight,
+          ...resultFields,
+          winner: updatedFight.winner ?? null,
+          result_type: updatedFight.result_type ?? null,
+          is_completed: Boolean(updatedFight.is_completed),
+        };
+      }));
     }
-  };
-
-  // Admin function to handle fight cancellation
-  const handleFightCancel = async (fightId) => {
-    if (!fightId) {
-      setError('No fight ID provided');
-      return;
-    }
-
-    try {
-      const response = await fetchWithAdminSession(`${API_URL}/ufc_full_fight_card/${fightId}/cancel`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Fight cancel error:', response.status, errorText);
-        throw new Error(`Failed to cancel fight: ${response.status}`);
-      }
-
-      const updatedFight = await response.json();
-      
-      // Update local state with the complete updated fight data
-      setFights(fights.map(fight => 
-        fight.id === fightId ? updatedFight : fight
-      ));
-      invalidateLeaderboardCaches(updatedFight.event_id || eventId);
-      onLeaderboardRefresh?.();
-      setEditingFight(null);
-      
-      // Show success message
-      setError('Fight canceled successfully!');
-      setTimeout(() => setError(''), 3000);
-      
-    } catch (err) {
-      console.error('Error canceling fight:', err);
-      setError(`Failed to cancel fight: ${err.message}`);
-    }
+    invalidateLeaderboardCaches(updatedFight.event_id || eventId);
+    onLeaderboardRefresh?.();
   };
 
   // Load one event-scoped payload instead of issuing overlapping picks requests.
@@ -1191,11 +1160,12 @@ function Fights({
     }
 
     initialFightScrollKeyRef.current = scrollKey;
+    if (!autoFocusInitialFight) return;
     const targetFightId = getInitialFightTargetId(fights, submittedFights);
     if (targetFightId !== null) {
       scheduleFightScroll(targetFightId, 'auto');
     }
-  }, [eventId, fights, loadedEventId, loading, scheduleFightScroll, submittedFights, user_id]);
+  }, [autoFocusInitialFight, eventId, fights, loadedEventId, loading, scheduleFightScroll, submittedFights, user_id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1302,6 +1272,16 @@ function Fights({
       },
     }));
   }, []);
+
+  const loadVotesForDisclosure = async (fightId) => {
+    setVoteLoadErrors((current) => ({ ...current, [fightId]: false }));
+    try {
+      await loadFightVotes(fightId);
+    } catch (error) {
+      console.error('Error fetching votes:', error);
+      setVoteLoadErrors((current) => ({ ...current, [fightId]: true }));
+    }
+  };
 
   const clearRecentPick = useCallback(() => {
     if (recentPickTimeoutRef.current) {
@@ -1542,14 +1522,8 @@ function Fights({
       return newState;
     });
 
-    // Fetch votes if expanding and we don't have them yet
     if (!expandedFights[fightId] && !fightVotes[fightId]) {
-      try {
-        await loadFightVotes(fightId);
-      } catch (err) {
-        console.error('Error fetching votes:', err);
-        setError('Failed to load votes');
-      }
+      await loadVotesForDisclosure(fightId);
     }
   };
 
@@ -1566,16 +1540,6 @@ function Fights({
     if (isCollapsing) {
       scheduleFightScroll(fightId);
     }
-  };
-
-  const toggleAdminControls = (fightId, e) => {
-    if (e) {
-      e.stopPropagation();
-    }
-    setExpandedAdminControls(prev => ({
-      ...prev,
-      [fightId]: !prev[fightId]
-    }));
   };
 
   const completedHistoryByFighter = useMemo(() => {
@@ -1635,29 +1599,6 @@ function Fights({
     return null;
   }, [completedHistoryByFighter]);
 
-  const triggerReminderAnimation = useCallback((fighterId, reminderType) => {
-    const fighterKey = String(fighterId);
-    const nonce = Date.now();
-    const currentTimeout = reminderAnimationTimeoutsRef.current.get(fighterKey);
-    if (currentTimeout) clearTimeout(currentTimeout);
-
-    setReminderAnimations(prev => ({
-      ...prev,
-      [fighterKey]: { reminderType, nonce }
-    }));
-
-    const timeoutId = setTimeout(() => {
-      setReminderAnimations(prev => {
-        if (prev[fighterKey]?.nonce !== nonce) return prev;
-        const next = { ...prev };
-        delete next[fighterKey];
-        return next;
-      });
-      reminderAnimationTimeoutsRef.current.delete(fighterKey);
-    }, 650);
-    reminderAnimationTimeoutsRef.current.set(fighterKey, timeoutId);
-  }, []);
-
   const setVoteReminderType = useCallback(async (fighterId, fighterName, reminderType) => {
     const fighterKey = String(fighterId);
     const previousReminders = voteReminders;
@@ -1672,7 +1613,6 @@ function Fights({
     };
 
     setVoteReminders(nextReminders);
-    triggerReminderAnimation(fighterId, reminderType);
 
     if (!user_id) {
       return;
@@ -1712,7 +1652,7 @@ function Fights({
       setVoteReminders(previousReminders);
       setError(err.message || 'Failed to update vote reminder');
     }
-  }, [triggerReminderAnimation, user_id, voteReminders]);
+  }, [user_id, voteReminders]);
 
   const clearVoteReminder = useCallback(async (fighterId) => {
     const fighterKey = String(fighterId);
@@ -1720,16 +1660,6 @@ function Fights({
     const nextReminders = { ...previousReminders };
     delete nextReminders[fighterKey];
     setVoteReminders(nextReminders);
-    const activeAnimationTimeout = reminderAnimationTimeoutsRef.current.get(fighterKey);
-    if (activeAnimationTimeout) clearTimeout(activeAnimationTimeout);
-    reminderAnimationTimeoutsRef.current.delete(fighterKey);
-    setReminderAnimations(prev => {
-      if (!prev[fighterKey]) return prev;
-      const next = { ...prev };
-      delete next[fighterKey];
-      return next;
-    });
-
     if (!user_id) {
       return;
     }
@@ -1748,10 +1678,6 @@ function Fights({
       setError(err.message || 'Failed to remove vote reminder');
     }
   }, [user_id, voteReminders]);
-
-  const hasVoteReminder = useCallback((fighterId) => (
-    Boolean(voteReminders[String(fighterId)])
-  ), [voteReminders]);
 
   const getReminder = useCallback((fighterId) => (
     voteReminders[String(fighterId)] || null
@@ -1822,7 +1748,7 @@ function Fights({
   }, [fights, submittedFights]);
 
   if (loading) {
-    return <div className="loading-message">Loading fights...</div>;
+    return <div className="loading-message" role="status">Loading fights…</div>;
   }
 
   // Removed the global error return so that even if there's an error, we still render all fights.
@@ -1842,7 +1768,7 @@ function Fights({
         </div>
       )}
       <div className="fights-header">
-        <h2 className="app-section-heading fights-title">Upcoming Fights</h2>
+        <h2 className="app-section-heading fights-title">{isEventComplete || allFightsResolved ? 'Fight results' : 'Upcoming fights'}</h2>
         <div className="fight-card-refresh-controls">
           {!isEventComplete && !allFightsResolved && (
             <span className="fight-card-refresh-status">Auto-refresh on</span>
@@ -1855,7 +1781,7 @@ function Fights({
             aria-label="Refresh fight card"
             title="Refresh fight card"
           >
-            <span aria-hidden="true">↻</span>
+            <RefreshCw size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -1863,7 +1789,7 @@ function Fights({
       <div className="fights-content">
         {error && (
           // Global error (e.g. from fetching fights) is still displayed at the top
-          <div className="error-message">{error}</div>
+          <div className="error-message" role="alert">{error}</div>
         )}
 
         {eventVoteProgress && showFloatingVoteProgress && (
@@ -1875,15 +1801,34 @@ function Fights({
 
         {fights.map((fight) => {
           const fightFormatDetails = getFightFormatDetails(fight);
-          const hasFightMeta = fight.card_tier || fight.weightclass || fight.is_canceled || fightFormatDetails || fight.referee;
-          const fightCardClassName = `fight-card ${fight.is_completed ? 'completed' : ''} ${fight.is_canceled ? 'canceled' : ''} ${fight.is_title_fight ? 'title-fight' : ''}`.trim();
           const neutralResultLabel = RESULT_TYPE_LABELS[fight.result_type] || null;
+          const boutStatus = fight.is_canceled ? 'Canceled' : fight.is_completed ? neutralResultLabel || 'Final' : null;
+          const weightClass = typeof fight.weightclass === 'string' ? fight.weightclass.trim() : '';
+          const officialWeightClass = String(fight.weightclass_official || '').trim();
+          const hasWeightClassAlias = Boolean(weightClass && officialWeightClass)
+            && weightClass.toLowerCase() !== officialWeightClass.toLowerCase();
+          const fightDetails = [
+            hasWeightClassAlias ? officialWeightClass : weightClass || officialWeightClass,
+            fight.weightclass_lbs ? `${fight.weightclass_lbs} lbs` : '',
+            fightFormatDetails,
+            fight.referee && `Referee ${fight.referee}`,
+          ].filter(Boolean).join(' · ');
+          const fightCardClassName = `fight-card ${fight.is_completed ? 'completed' : ''} ${fight.is_canceled ? 'canceled' : ''} ${fight.is_title_fight ? 'title-fight' : ''}`.trim();
+          const canViewVotes = !fight.is_canceled && Boolean(submittedFights[fight.id] || fight.is_completed);
+          const votesExpanded = canViewVotes && Boolean(expandedFights[fight.id]);
+          const statsExpanded = Boolean(expandedFightStats[fight.id]);
+          const advantages = getFighterStatAdvantages(fight);
+          const countKey = showAIVotes ? 'total' : 'human';
+          const redVotes = voteCounts[fight.id]?.fighter1?.[countKey] || 0;
+          const blueVotes = voteCounts[fight.id]?.fighter2?.[countKey] || 0;
+          const totalVotes = redVotes + blueVotes;
+          const redVoteShare = totalVotes > 0 ? Math.round((redVotes / totalVotes) * 100) : null;
+          const votesPanelId = `fight-votes-${fight.id}`;
 
           return (
         <div
           key={fight.id}
           className={fightCardClassName}
-          data-result-label={neutralResultLabel || (fight.is_completed ? 'Fight Completed' : undefined)}
           data-fight-id={fight.id}
           ref={(node) => {
             const fightKey = String(fight.id);
@@ -1892,84 +1837,38 @@ function Fights({
             if (fight === fights[0]) firstFightRef.current = node;
           }}
         >
-          {hasFightMeta && (
-            <div className="fight-meta">
-              {fight.is_title_fight && (
-                <div className="title-fight-badge">Title Fight</div>
-              )}
-              {fight.card_tier && <h4 className="card-tier">{fight.card_tier}</h4>}
-              {typeof fight.weightclass === 'string' && fight.weightclass && (
-                <div className="weight-class-container">
-                  <p className="weight-class">
-                    {fight.weightclass.split(' ').map(word => 
-                      word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-                    ).join(' ')}
-                  </p>
-                  {(fight.weightclass_official || fight.weightclass_lbs) && (
-                    <p className="weight-class-details">
-                      {fight.weightclass_official && fight.weightclass_lbs 
-                        ? `${typeof fight.weightclass_official === 'string' ? fight.weightclass_official.split(' ').map(word => 
-                            word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-                          ).join(' ') : fight.weightclass_official} (${fight.weightclass_lbs} lbs)`
-                        : fight.weightclass_official 
-                          ? (typeof fight.weightclass_official === 'string' ? fight.weightclass_official.split(' ').map(word => 
-                              word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-                            ).join(' ') : fight.weightclass_official)
-                          : fight.weightclass_lbs 
-                            ? `${fight.weightclass_lbs} lbs`
-                            : ''
-                      }
-                    </p>
-                  )}
-                  {fightFormatDetails && (
-                    <p className="fight-format-details">{fightFormatDetails}</p>
-                  )}
-                  {fight.referee && (
-                    <p className="fight-referee">Referee {fight.referee}</p>
-                  )}
-                </div>
-              )}
-              {!fight.weightclass && fightFormatDetails && (
-                <p className="fight-format-details">{fightFormatDetails}</p>
-              )}
-              {!fight.weightclass && fight.referee && (
-                <p className="fight-referee">Referee {fight.referee}</p>
-              )}
-              {fight.is_canceled && (
-                <div className="fight-canceled">
-                  <span className="canceled-icon">✕</span>
-                  CANCELED
-                </div>
-              )}
+          <div className="fight-meta">
+            <div className="fight-meta-heading">
+              <h3 className="app-subsection-heading card-tier">{fight.card_tier || 'Fight'}</h3>
+              {fight.is_title_fight && <span className="title-fight-badge">Title fight</span>}
+              {boutStatus && <span className="fight-status">{boutStatus}</span>}
             </div>
-          )}
-          <div className="fighters-container">
+            {fightDetails && (
+              <p className="fight-meta-details">
+                {hasWeightClassAlias && (
+                  <><span className="fight-weightclass-alias">{weightClass}</span>{' · '}</>
+                )}
+                {fightDetails}
+              </p>
+            )}
+          </div>
+          <div className={`fighters-container${statsExpanded ? ' fighters-container--expanded' : ''}`}>
             {/* Fighter 1 Card */}
-            {renderFighterChoiceCard(fight, 'fighter1')}
+            {renderFighterChoiceCard(fight, 'fighter1', advantages)}
 
-            <div className="vs-text">VS</div>
+            <span className="vs-text" aria-hidden="true">VS</span>
 
             {/* Fighter 2 Card */}
-            {renderFighterChoiceCard(fight, 'fighter2')}
+            {renderFighterChoiceCard(fight, 'fighter2', advantages)}
           </div>
 
           {expandedFightStats[fight.id] && (
             <FightPerformanceComparison fight={fight} />
           )}
 
-          {/* Add the single expand button after the fighters container */}
-          <button 
-            className="expand-stats-button"
-            onClick={(e) => toggleFightStats(fight.id, e)}
-            aria-expanded={Boolean(expandedFightStats[fight.id])}
-            aria-label={`${expandedFightStats[fight.id] ? 'Collapse' : 'Expand'} stats for ${fight.fighter1_name} versus ${fight.fighter2_name}`}
-          >
-            {expandedFightStats[fight.id] ? '▲' : '▼'}
-          </button>
-
           {/* Display vote error for this fight if it exists */}
           {voteErrors[fight.id] && (
-            <div className="error-message">{voteErrors[fight.id]}</div>
+            <div className="error-message" role="alert">{voteErrors[fight.id]}</div>
           )}
 
           {String(changeableFightId || '') === String(fight.id) && (
@@ -1979,211 +1878,69 @@ function Fights({
             </div>
           )}
 
-          <div className="fight-votes-section">
-            <div
-              className={`vote-distribution${(!submittedFights[fight.id] && !fight.is_completed) ? ' disabled' : ''}`}
-              style={{ cursor: (submittedFights[fight.id] || fight.is_completed) ? 'pointer' : 'not-allowed', position: 'relative' }}
-              onClick={() => (submittedFights[fight.id] || fight.is_completed) && toggleFightExpansion(fight.id)}
-              tabIndex={0}
-              onKeyPress={e => {
-                if ((e.key === 'Enter' || e.key === ' ') && (submittedFights[fight.id] || fight.is_completed)) {
-                  toggleFightExpansion(fight.id);
-                }
-              }}
-              aria-label={expandedFights[fight.id] ? 'Hide Votes' : 'Show Votes'}
-            >
-              {(() => {
-                // Use vote counts if available (user has voted), otherwise show 50/50
-                let split = 50;
-                
-                if (submittedFights[fight.id] || fight.is_completed) {
-                  // User has voted or fight is completed - show actual ratio
-                  if (voteCounts[fight.id]) {
-                    // Use vote counts (lightweight, always available after voting)
-                    const fighter1Count = showAIVotes
-                      ? voteCounts[fight.id].fighter1.total
-                      : voteCounts[fight.id].fighter1.human;
-                    const fighter2Count = showAIVotes
-                      ? voteCounts[fight.id].fighter2.total
-                      : voteCounts[fight.id].fighter2.human;
-                    const total = fighter1Count + fighter2Count;
-                    if (total > 0) {
-                      split = Math.round((fighter1Count / total) * 100);
-                    }
-                  } else if (fightVotes[fight.id]) {
-                    // Fallback to full vote data if available (user clicked "Show Votes")
-                    const fighter1FilteredVotes = fightVotes[fight.id]?.fighter1Votes?.filter(vote => showAIVotes || !vote.is_bot) || [];
-                    const fighter2FilteredVotes = fightVotes[fight.id]?.fighter2Votes?.filter(vote => showAIVotes || !vote.is_bot) || [];
-                    const totalVotes = fighter1FilteredVotes.length + fighter2FilteredVotes.length;
-                    if (totalVotes > 0) {
-                      split = Math.round((fighter1FilteredVotes.length / totalVotes) * 100);
-                    }
-                  }
-                } else {
-                  // User hasn't voted yet - show 50/50 (locked state)
-                  split = 50;
-                }
-                return (
-                  <>
-                    <div
-                      className="vote-bar blended-bar"
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        background: `linear-gradient(90deg, rgba(233, 23, 13, 0.8) ${split}%, rgba(43, 49, 178, 0.8) ${split}%)`,
-                        borderRadius: 'inherit',
-                        transition: 'background 0.3s',
-                        position: 'absolute',
-                        left: 0,
-                        top: 0,
-                        zIndex: 1
-                      }}
-                    />
-                    <span style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 700,
-                      fontSize: '1rem',
-                      color: '#fff',
-                      textShadow: '0 2px 8px #000a',
-                      pointerEvents: 'none',
-                      zIndex: 2,
-                      opacity: 0.85
-                    }}>
-                      {expandedFights[fight.id] ? '▲ Hide Votes' : 
-                        (!submittedFights[fight.id] && !fight.is_completed) ? '🔒 Vote to See Predictions' : '▼ Show Votes'}
-                    </span>
-                  </>
-                );
-              })()}
-            </div>
-            {expandedFights[fight.id] && fightVotes[fight.id] && (
-              <div className="votes-container">
-                <div className="votes-list-container">
-                  <div className="fighter-votes fighter1-votes">
-                    <h4>{fight.fighter1_name}'s Votes</h4>
-                    <div className="votes-list">
-                      {fightVotes[fight.id].fighter1Votes
-                        .filter(vote => showAIVotes || !vote.is_bot)
-                        .map((vote, index) => (
-                          <VoteCard key={index} vote={vote} username={username} rivalMarker={getVoteRivalryMarker(vote)} />
-                        ))}
-                    </div>
-                  </div>
-                  <div className="fighter-votes fighter2-votes">
-                    <h4>{fight.fighter2_name}'s Votes</h4>
-                    <div className="votes-list">
-                      {fightVotes[fight.id].fighter2Votes
-                        .filter(vote => showAIVotes || !vote.is_bot)
-                        .map((vote, index) => (
-                          <VoteCard key={index} vote={vote} username={username} rivalMarker={getVoteRivalryMarker(vote)} />
-                        ))}
-                    </div>
-                  </div>
-                </div>
+          <div className="fight-card-actions">
+            <button type="button" className="fight-card-action" aria-expanded={statsExpanded} disabled={fight.is_canceled}
+              onClick={(event) => toggleFightStats(fight.id, event)}>
+              {statsExpanded ? 'Hide fight stats' : 'Fight stats'}
+              <ChevronDown size={15} aria-hidden="true" />
+            </button>
+            <button type="button" className="fight-card-action" aria-controls={votesPanelId}
+              aria-expanded={votesExpanded} disabled={!canViewVotes}
+              onClick={() => toggleFightExpansion(fight.id)}>
+              {canViewVotes ? (votesExpanded ? 'Hide votes' : 'Show votes') : (fight.is_canceled ? 'Votes closed' : 'Pick to see votes')}
+              {canViewVotes ? <ChevronDown size={15} aria-hidden="true" /> : <LockKeyhole size={14} aria-hidden="true" />}
+            </button>
+          </div>
+          {canViewVotes && redVoteShare !== null && (
+            <div className="fight-vote-split" role="img"
+              aria-label={`Vote split: ${fight.fighter1_name} ${redVoteShare}%, ${fight.fighter2_name} ${100 - redVoteShare}%`}>
+              <span className="fight-vote-split__percent" aria-hidden="true">{redVoteShare}%</span>
+              <div className="fight-vote-split__track" aria-hidden="true">
+                <span style={{ width: `${redVoteShare}%` }} />
               </div>
-            )}
+              <span className="fight-vote-split__percent" aria-hidden="true">{100 - redVoteShare}%</span>
+            </div>
+          )}
+          <div id={votesPanelId} className="fight-votes-section" hidden={!votesExpanded}>
+            {votesExpanded && (fightVotes[fight.id] ? (
+              <div className="votes-list-container">
+                {[
+                  ['fighter1Votes', fight.fighter1_name, 'red'],
+                  ['fighter2Votes', fight.fighter2_name, 'blue'],
+                ].map(([corner, name, color]) => {
+                  const visibleVotes = fightVotes[fight.id][corner].filter((vote) => showAIVotes || !vote.is_bot);
+                  return (
+                    <div className={`fighter-votes fighter-votes--${color}`} key={corner}>
+                      <h4>{name}</h4>
+                      {visibleVotes.length > 0 ? (
+                        <div className="votes-list">
+                          {visibleVotes.map((vote, index) => (
+                            <VoteCard key={vote.user_id ?? index} vote={vote} username={username}
+                              rivalMarker={getVoteRivalryMarker(vote)} />
+                          ))}
+                        </div>
+                      ) : <p className="fight-votes-message">No votes to show</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : voteLoadErrors[fight.id] ? (
+              <div className="fight-votes-message" role="alert">
+                Could not load votes. <button type="button" onClick={() => loadVotesForDisclosure(fight.id)}>Try again</button>
+              </div>
+            ) : <p className="fight-votes-message" role="status">Loading votes…</p>)}
           </div>
 
-          {/* Admin Controls - only show for admin users */}
           {canManageAdminActions && (
-            <div className="admin-controls">
-              <button 
-                className="expand-admin-button"
-                onClick={(e) => toggleAdminControls(fight.id, e)}
-              >
-                {expandedAdminControls[fight.id] ? '▼' : '▶'} Admin Controls
-              </button>
-              
-              {expandedAdminControls[fight.id] && (
-                <div className="admin-controls-content">
-                  <Suspense fallback={<p role="status">Loading fighter editor…</p>}>
-                    <FightDetailsPanel key={`${eventId}:${fight.id}`} eventId={eventId} fightId={fight.id}
-                      onSaved={() => refreshFightCard({ showIndicator: true })} />
-                  </Suspense>
-                  {fight.is_canceled ? (
-                    <div className="admin-canceled-display">
-                      <span className="canceled-text">Fight Canceled</span>
-                    </div>
-                  ) : fight.is_completed && editingFight !== fight.id ? (
-                    <div className="admin-result-display">
-                      <span className="winner-text">
-                        {fight.winner
-                          ? `Winner: ${String(fight.winner) === String(fight.fighter1_id) ? fight.fighter1_name : fight.fighter2_name}`
-                          : RESULT_TYPE_LABELS[fight.result_type] || 'Completed'}
-                      </span>
-                      <div className="admin-action-buttons">
-                        <button 
-                          className="admin-edit-button"
-                          onClick={() => setEditingFight(fight.id)}
-                        >
-                          Edit Result
-                        </button>
-                        <button 
-                          className="admin-cancel-fight-button"
-                          onClick={() => handleFightCancel(fight.id)}
-                        >
-                          Cancel Fight
-                        </button>
-                      </div>
-                    </div>
-                  ) : (editingFight === fight.id || !fight.is_completed) && (
-                    <div className="admin-result-editor">
-                      <div className="admin-buttons">
-                        <button
-                          className={`admin-winner-button ${String(fight.winner) === String(fight.fighter1_id) ? 'selected' : ''}`}
-                          onClick={() => handleResultUpdate(fight.id, fight.fighter1_id, 'winner')}
-                        >
-                          {fight.fighter1_name} Won
-                        </button>
-                        <button
-                          className={`admin-winner-button ${String(fight.winner) === String(fight.fighter2_id) ? 'selected' : ''}`}
-                          onClick={() => handleResultUpdate(fight.id, fight.fighter2_id, 'winner')}
-                        >
-                          {fight.fighter2_name} Won
-                        </button>
-                      </div>
-                      <div className="admin-buttons admin-neutral-result-buttons">
-                        <button
-                          className={`admin-winner-button ${fight.result_type === 'draw' ? 'selected' : ''}`}
-                          onClick={() => handleResultUpdate(fight.id, null, 'draw')}
-                        >
-                          Draw
-                        </button>
-                        <button
-                          className={`admin-winner-button ${fight.result_type === 'no_contest' ? 'selected' : ''}`}
-                          onClick={() => handleResultUpdate(fight.id, null, 'no_contest')}
-                        >
-                          No Contest
-                        </button>
-                      </div>
-                      <div className="admin-action-buttons">
-                        {fight.is_completed && (
-                          <button
-                            className="admin-unselect-button"
-                            onClick={() => handleResultUpdate(fight.id, null, null)}
-                          >
-                            Clear Result
-                          </button>
-                        )}
-                        <button 
-                          className="admin-cancel-fight-button"
-                          onClick={() => handleFightCancel(fight.id)}
-                        >
-                          Cancel Fight
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <FightAdminControls
+              key={`${eventId}:${fight.id}`}
+              fight={fight}
+              eventId={eventId}
+              resultLabel={neutralResultLabel}
+              onResult={(winner, resultType) => updateFightAsAdmin(fight.id, 'result', { winner, result_type: resultType })}
+              onCancelFight={() => updateFightAsAdmin(fight.id, 'cancel')}
+              onDetailsSaved={() => refreshFightCard({ showIndicator: true })}
+            />
           )}
         </div>
         );

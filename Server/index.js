@@ -383,6 +383,13 @@ const imageProxyRateLimit = createRateLimitMiddleware({
   message: 'Too many image requests. Please slow down and try again.',
 });
 
+const siteViewRateLimit = createRateLimitMiddleware({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyPrefix: 'site-views',
+  message: 'Too many site view requests. Please slow down and try again.',
+});
+
 // Cache headers for frequently accessed, mostly-read endpoints
 const CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
 const LEADERBOARD_CACHE_CONTROL = 'no-store';
@@ -2792,6 +2799,21 @@ app.get('/predictions/filter', requireUserSession, async (req, res) => {
 
 app.get('/', (req, res) => {
   res.json({ status: 'API is running' });
+});
+
+app.post('/site-views', siteViewRateLimit, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const { data: viewCount, error } = await supabase.rpc('record_site_view');
+    if (error) throw error;
+    if (!Number.isSafeInteger(viewCount) || viewCount < 1) {
+      throw new Error('Invalid site view count');
+    }
+    return res.json({ viewCount });
+  } catch (error) {
+    console.error('Failed to record site view:', error);
+    return res.status(503).json({ error: 'Site view count unavailable' });
+  }
 });
 
 app.get('/utils/image-proxy', imageProxyRateLimit, async (req, res) => {

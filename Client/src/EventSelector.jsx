@@ -1,6 +1,5 @@
-import { calendarSubscriptionKey, readCalendarSubscription, saveCalendarSubscription } from './utils/calendarSubscription';
-import React, { useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from 'react';
-import { CalendarPlus, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useId, useRef, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from 'react';
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock, MapPin, RefreshCw } from 'lucide-react';
 import './EventSelector.css';
 import { API_URL } from './config';
 import { cachedFetchJson, invalidateCache } from './utils/apiCache';
@@ -10,11 +9,24 @@ import {
 } from './utils/adminSession';
 import ConfirmDialog from './components/ConfirmDialog';
 import { buildManualPreviewUpdates, countManualPreviewValues, getEditorValue, normalizeStatEditorValue, isValidStatEditorValue, hasUnsavedEditorChanges, hasInvalidEditorValues } from './utils/fightCardEditor';
-import { downloadEventCalendar, getUpcomingCalendarEvents } from './utils/eventCalendar';
 
 const FighterDetailsEditor = lazy(() => import('./components/FighterDetailsEditor'));
 
+function AdminFeedback({ feedback }) {
+  if (!feedback) return null;
+  const isError = feedback.type === 'error';
+  const Icon = isError ? CircleAlert : CircleCheck;
+
+  return (
+    <div className={`event-admin-feedback ${feedback.type}`} role={isError ? 'alert' : 'status'}>
+      <Icon size={16} aria-hidden="true" />
+      <span>{feedback.message}</span>
+    </div>
+  );
+}
+
 const areEventIdsEqual = (a, b) => String(a) === String(b);
+const formatCount = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 const getEventSeasonYear = (event) => {
   if (!event?.date) return null;
@@ -37,6 +49,54 @@ const formatEventDate = (dateValue) => {
     day: 'numeric',
   });
 };
+
+function getEventStatusLabel(event) {
+  if (event.is_completed || event.status === 'Complete') return 'Completed';
+  return event.has_fight_data === false ? 'Coming soon' : 'Upcoming';
+}
+
+function EventPoster({ event, selected, onSelect, cardRef }) {
+  const [failedImage, setFailedImage] = useState(null);
+  const detailsId = useId();
+  const hasImage = event.image_url && event.image_url !== failedImage;
+  const date = formatEventDate(event.date);
+  const status = getEventStatusLabel(event);
+  const location = [event.venue, event.location_city, event.location_state || event.location_country]
+    .filter(Boolean).join(', ') || 'Location TBD';
+  const startTimes = buildUtahCardStartTimeLines(event.card_start_times);
+
+  return (
+    <button
+      ref={cardRef}
+      type="button"
+      className={`event-card${hasImage ? ' has-image' : ''}${selected ? ' selected' : ''}`}
+      onClick={onSelect}
+      aria-label={`${event.name}, ${status}`}
+      aria-describedby={detailsId}
+      aria-pressed={selected}
+      tabIndex={selected ? 0 : -1}
+    >
+      {hasImage && (
+        <span className="event-image-container">
+          <img src={event.image_url} alt="" className="event-image" loading="lazy" decoding="async"
+            onError={() => setFailedImage(event.image_url)} />
+        </span>
+      )}
+      <span className="event-poster-info">
+        <span className="event-poster-status">
+          {selected && <Check size={14} aria-hidden="true" />}
+          {status}
+        </span>
+        <span className="event-poster-title">{event.name}</span>
+        <span id={detailsId} className="event-poster-details">
+          {date && <span><CalendarDays size={15} aria-hidden="true" />{date}</span>}
+          <span><MapPin size={15} aria-hidden="true" />{location}</span>
+          {startTimes.map(line => <span key={line}><Clock size={15} aria-hidden="true" />{line}</span>)}
+        </span>
+      </span>
+    </button>
+  );
+}
 
 const formatUtahStartTime = (dateTimeValue) => {
   if (!dateTimeValue) return '';
@@ -197,54 +257,23 @@ const omitEditFields = (edits, rowFields) => {
 function EventSelector({
   onEventSelect,
   selectedEventId,
+  fightCardAnchor,
   userType = 'user',
-  userId,
   onSelectedEventChange,
   onFightCardImportComplete,
 }) {
+  const adminToolsId = useId();
   const [allEvents, setAllEvents] = useState([]);
-  const [calendarSubscriptionOpen, setCalendarSubscriptionOpen] = useState(false);
-  const calendarFeedUrl = `${API_URL.replace(/\/$/, '')}/calendar/ufc.ics`;
-  const subscriptionKey = calendarSubscriptionKey(userId, calendarFeedUrl);
-  const [subscriptionPreference, setSubscriptionPreference] = useState(() => ({
-    key: subscriptionKey, subscribed: readCalendarSubscription(subscriptionKey),
-  }));
-  const calendarSubscribed = subscriptionPreference.key === subscriptionKey
-    ? subscriptionPreference.subscribed : readCalendarSubscription(subscriptionKey);
-  const changeCalendarSubscription = (subscribed) => {
-    setSubscriptionPreference({ key: subscriptionKey, subscribed });
-    const saved = saveCalendarSubscription(subscriptionKey, subscribed);
-    setCalendarFeedback(saved
-      ? (subscribed ? 'Individual event downloads hidden in this browser.' : 'Individual event downloads restored. This does not unsubscribe your calendar.')
-      : 'Preference applied for now, but could not be saved in this browser.');
-  };
-  const calendarSubscribeUrl = calendarFeedUrl.replace(/^https?:/, 'webcal:');
-  const copyCalendarUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(calendarFeedUrl);
-      setCalendarFeedback('Subscription URL copied. Paste it into your calendar’s subscribe-from-URL option.');
-    } catch {
-      setCalendarFeedback('Select and copy the subscription URL below.');
-    }
-  };
-  const [calendarFeedback, setCalendarFeedback] = useState('');
-  const exportCalendar = (calendarEvents) => {
-    try {
-      downloadEventCalendar(calendarEvents);
-      setCalendarFeedback('Calendar file downloaded. Open or import it in your calendar app.');
-    } catch (err) {
-      setCalendarFeedback(err.message || 'Calendar download failed. Please try again.');
-    }
-  };
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeSeasonYear, setActiveSeasonYear] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isAtStart, setIsAtStart] = useState(true);
   const [isAtEnd, setIsAtEnd] = useState(false);
+  const carouselId = useId();
   const carouselRef = useRef(null);
   const cardRefs = useRef([]);
-  const touchStartX = useRef(null);
+  const browsingSeasonRef = useRef(false);
   const hasCenteredOnInit = useRef(false);
   const selectedEventIdRef = useRef(selectedEventId);
   const activeSeasonYearRef = useRef(activeSeasonYear);
@@ -273,8 +302,7 @@ function EventSelector({
 
   const centerCardAtIndex = useCallback((index, behavior = 'smooth') => {
     const carousel = carouselRef.current;
-    const selectedCard = carousel?.querySelector('.event-card.selected');
-    const card = selectedCard || cardRefs.current[index];
+    const card = cardRefs.current[index];
     if (!carousel || !card) return;
 
     // Center using viewport-relative geometry so transforms/padding don't skew offsets.
@@ -285,7 +313,9 @@ function EventSelector({
     const maxScrollLeft = Math.max(0, carousel.scrollWidth - carousel.clientWidth);
     const clampedScrollLeft = Math.max(0, Math.min(targetScrollLeft, maxScrollLeft));
 
-    if (behavior === 'smooth' && typeof carousel.scrollTo === 'function') {
+    if (Math.abs(clampedScrollLeft - carousel.scrollLeft) < 1) return;
+
+    if (behavior === 'smooth' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       try {
         carousel.scrollTo({ left: clampedScrollLeft, behavior: 'smooth' });
         return;
@@ -314,6 +344,13 @@ function EventSelector({
     if (activeSeasonYear === null) return [];
     return allEvents.filter((event) => getEventSeasonYear(event) === activeSeasonYear);
   }, [allEvents, activeSeasonYear]);
+
+  const handleSelect = useCallback((index) => {
+    const event = events[index];
+    if (!event || index === currentIndex) return;
+    setCurrentIndex(index);
+    onEventSelect(event.id, { stayOnCarousel: true });
+  }, [events, currentIndex, onEventSelect]);
 
   const activeSeasonIndex = seasonYears.findIndex((year) => year === activeSeasonYear);
   const previousSeasonYear = activeSeasonIndex > 0 ? seasonYears[activeSeasonIndex - 1] : null;
@@ -390,7 +427,8 @@ function EventSelector({
     }
 
     if (targetEvent && !areEventIdsEqual(targetEvent.id, activeSelectedId)) {
-      onEventSelect(targetEvent.id);
+      onEventSelect(targetEvent.id, { stayOnCarousel: browsingSeasonRef.current });
+      browsingSeasonRef.current = false;
     }
   }, [events, currentIndex, onEventSelect]);
 
@@ -399,15 +437,12 @@ function EventSelector({
   useLayoutEffect(() => {
     if (!events.length) return;
     const currentEvent = events[currentIndex];
-    const requestedEventId = selectedEventIdRef.current;
 
     // Event data initially renders at index zero before the URL selection is
     // reconciled. Waiting for that reconciliation keeps the one initial
     // centering action from turning into a long, interrupted smooth scroll.
     if (
-      requestedEventId !== null
-      && requestedEventId !== undefined
-      && !areEventIdsEqual(currentEvent?.id, requestedEventId)
+      selectedEventId != null && !areEventIdsEqual(currentEvent?.id, selectedEventId)
     ) {
       return;
     }
@@ -419,7 +454,7 @@ function EventSelector({
       updateScrollBoundaries();
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [currentIndex, events, centerCardAtIndex, updateScrollBoundaries]);
+  }, [currentIndex, events, selectedEventId, centerCardAtIndex, updateScrollBoundaries]);
 
   useEffect(() => {
     if (!events.length) return;
@@ -438,16 +473,28 @@ function EventSelector({
     const carousel = carouselRef.current;
     if (!carousel) return;
 
+    let settleTimeout;
     updateScrollBoundaries();
-    const onScroll = () => updateScrollBoundaries();
+    const onScroll = () => {
+      updateScrollBoundaries();
+      window.clearTimeout(settleTimeout);
+      settleTimeout = window.setTimeout(() => {
+        const center = carousel.scrollLeft + carousel.clientWidth / 2;
+        const index = cardRefs.current.slice(0, events.length).findIndex(card => (
+          card && Math.abs(card.offsetLeft + card.offsetWidth / 2 - center) <= 3
+        ));
+        if (index !== -1) handleSelect(index);
+      }, 120);
+    };
     carousel.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener('resize', updateScrollBoundaries);
 
     return () => {
+      window.clearTimeout(settleTimeout);
       carousel.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', updateScrollBoundaries);
     };
-  }, [events, activeSeasonYear, updateScrollBoundaries]);
+  }, [events, handleSelect, updateScrollBoundaries]);
 
   const fetchEvents = useCallback(async () => {
     const fetchSequence = ++fetchSequenceRef.current;
@@ -503,17 +550,7 @@ function EventSelector({
     fetchEvents();
   }, [fetchEvents]);
 
-  useEffect(() => {
-    cardRefs.current = [];
-  }, [activeSeasonYear, events.length]);
-
   const selectedEvent = events[currentIndex] || null;
-  const selectedEventDateStr = formatEventDate(selectedEvent?.date);
-  const selectedEventStartTimeLines = buildUtahCardStartTimeLines(selectedEvent?.card_start_times);
-  const selectedEventLocationStr = selectedEvent
-    ? [selectedEvent.venue, selectedEvent.location_city, selectedEvent.location_state].filter(Boolean).join(', ')
-    : '';
-  const selectedEventLocationDisplay = selectedEventLocationStr || 'Location TBD';
   const canImportFightCard = Boolean(fightCardPreview?.previewToken)
     && !fightCardPreview?.isImported
     && !hasInvalidEditorValues(fightCardPreview?.editableRows || [], fightCardPreviewEdits)
@@ -528,6 +565,13 @@ function EventSelector({
       || scrapingPreviewTapologyRowKeys.length > 0
       || previewTapologyScrapeProgress !== null
     : false;
+  const showScrapeFailure = fightCardScrapeProgress?.status === 'failed'
+    && areEventIdsEqual(fightCardScrapeProgress.eventId, selectedEvent?.id);
+  const showScrapeProgress = fightCardScrapeProgress
+    && (previewingEventId === selectedEvent?.id || showScrapeFailure);
+  const scrapePercent = Math.max(0, Math.min(100, Number(fightCardScrapeProgress?.percent) || 0));
+  const showFightCardFeedback = !showScrapeFailure
+    || fightCardFeedback?.message !== fightCardScrapeProgress.detail;
   const previewStatusMessage = fightCardPreview
     ? fightCardPreview.isImported
       ? 'This editor is linked to the imported fight card. Each save updates the stored fight-card rows.'
@@ -601,6 +645,7 @@ function EventSelector({
   const handleSeasonChange = (targetSeasonYear) => {
     if (targetSeasonYear === null || targetSeasonYear === undefined) return;
     if (targetSeasonYear === activeSeasonYear) return;
+    browsingSeasonRef.current = true;
     hasCenteredOnInit.current = false;
     setCurrentIndex(0);
     setActiveSeasonYear(targetSeasonYear);
@@ -752,7 +797,7 @@ function EventSelector({
         status: 'complete',
         phase: 'complete',
         label: payload.blockers?.length ? 'Preview needs attention' : 'Fight-card preview ready',
-        detail: `${payload.fightCount} fights and ${payload.rowCount} fighter rows processed`,
+        detail: `${formatCount(payload.fightCount, 'fight')} and ${formatCount(payload.rowCount, 'fighter row')} processed`,
         percent: 100,
         current: payload.rowCount,
         total: payload.rowCount,
@@ -762,7 +807,7 @@ function EventSelector({
         type: payload.blockers?.length ? 'error' : 'success',
         message: payload.blockers?.length
           ? 'Preview found blockers that must be resolved before import.'
-          : `Preview ready: ${payload.fightCount} fights and ${payload.rowCount} fighter rows.`
+          : `Preview ready: ${formatCount(payload.fightCount, 'fight')} and ${formatCount(payload.rowCount, 'fighter row')}.`
       });
     } catch (err) {
       setFightCardScrapeProgress((current) => ({
@@ -1251,262 +1296,210 @@ function EventSelector({
     setAdminToolsOpen(false);
   }, [selectedEventId]);
 
-  const handleSelect = (idx) => {
-    if (!events[idx]) return;
-    setCurrentIndex(idx);
-    onEventSelect(events[idx].id);
+  const handleCarouselKeyDown = (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const nextIndex = currentIndex + (event.key === 'ArrowLeft' ? -1 : 1);
+    if (!events[nextIndex]) return;
+    event.preventDefault();
+    handleSelect(nextIndex);
+    cardRefs.current[nextIndex]?.focus({ preventScroll: true });
   };
 
-  // Touch/swipe handlers
-  const onTouchStart = (e) => {
-    touchStartX.current = e.touches[0].clientX;
-  };
-  const onTouchEnd = (e) => {
-    if (touchStartX.current === null) return;
-    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
-    if (deltaX > 50 && currentIndex > 0) {
-      handleSelect(currentIndex - 1);
-    } else if (deltaX < -50 && currentIndex < events.length - 1) {
-      handleSelect(currentIndex + 1);
-    }
-    touchStartX.current = null;
-  };
-
-  if (isLoading) {
+  if (isLoading || error) {
     return (
-      <div className="event-selector-carousel-container">
-        <h2 className="app-section-heading event-selector-heading">Choose an Event</h2>
-        <div className="loading-message">Loading events...</div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="event-selector-carousel-container">
-        <h2 className="app-section-heading event-selector-heading">Choose an Event</h2>
-        <div className="error-message">{error}</div>
+      <div>
+        <h2 className="app-content-heading event-selector-heading">Events</h2>
+        <div className={isLoading ? 'loading-message' : 'error-message'} role={isLoading ? 'status' : 'alert'}>
+          {isLoading ? 'Loading events…' : error}
+        </div>
       </div>
     );
   }
 
   return (
     <>
-      <h2 className="app-section-heading event-selector-heading">Events</h2>
-      <div className="event-calendar-actions">
-        <button type="button" onClick={() => setCalendarSubscriptionOpen(open => !open)} aria-expanded={calendarSubscriptionOpen} aria-controls="calendar-subscription">
-          <CalendarPlus size={16} aria-hidden="true" /> {calendarSubscribed ? 'Calendar subscription settings' : 'Subscribe to UFC calendar'}
-        </button>
-        <span>MST (UTC−7) · Updates automatically</span>
-      </div>
-      {calendarSubscriptionOpen && (
-        <div id="calendar-subscription" className="event-calendar-subscription">
-          <div className="event-calendar-actions">
-            <a href={calendarSubscribeUrl}>Open calendar app</a>
-            <button type="button" onClick={copyCalendarUrl}>Copy subscription URL</button>
+      <div className="event-selector-toolbar">
+        <h2 className="app-content-heading event-selector-heading">Events</h2>
+        <div className="event-season-nav" role="group" aria-label="Season navigation">
+          <button
+            type="button"
+            className="event-season-nav__button"
+            onClick={() => handleSeasonChange(previousSeasonYear)}
+            disabled={!isPrevSeasonEnabled}
+            aria-label={previousSeasonYear ? `Previous season, ${previousSeasonYear}` : 'Previous season'}
+            title={previousSeasonYear && !isPrevSeasonEnabled ? 'Scroll to the first event to change season' : undefined}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <div className="event-season-nav__label">
+            {activeSeasonYear ? `${activeSeasonYear} Season` : 'Season'}
           </div>
-          <label htmlFor="calendar-feed-url">Subscription URL</label>
-          <input id="calendar-feed-url" readOnly value={calendarFeedUrl} onFocus={event => event.target.select()} />
-          <label className="event-calendar-subscription-toggle">
-            <input type="checkbox" role="switch" checked={calendarSubscribed} onChange={event => changeCalendarSubscription(event.target.checked)} aria-describedby="calendar-subscription-preference-help" />
-            I’m subscribed
-          </label>
-          <p id="calendar-subscription-preference-help">Turn on after subscribing to hide individual event downloads. Remembered for your account in this browser; this switch does not change your calendar subscription.</p>
-          <p>Subscribe once for new events and schedule changes. Your calendar controls how soon updates appear.</p>
-          <p>Google Calendar: on a computer, choose Other calendars → + → From URL. Outlook: Add calendar → Subscribe from web. Paste this URL to subscribe.</p>
+          <button
+            type="button"
+            className="event-season-nav__button"
+            onClick={() => handleSeasonChange(nextSeasonYear)}
+            disabled={!isNextSeasonEnabled}
+            aria-label={nextSeasonYear ? `Next season, ${nextSeasonYear}` : 'Next season'}
+            title={nextSeasonYear && !isNextSeasonEnabled ? 'Scroll to the last event to change season' : undefined}
+          >
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
         </div>
-      )}
-      <div className="event-calendar-feedback" role="status">{calendarFeedback}</div>
-      <div className="event-season-nav" role="group" aria-label="Season navigation">
-        <button
-          type="button"
-          className={`event-season-nav__button event-season-nav__button--left${isPrevSeasonEnabled ? ' enabled' : ''}`}
-          onClick={() => handleSeasonChange(previousSeasonYear)}
-          disabled={!isPrevSeasonEnabled}
-          title={isPrevSeasonEnabled ? `Switch to ${previousSeasonYear} season` : 'Scroll to the far left to enable'}
-        >
-          {previousSeasonYear ? `\u2190 ${previousSeasonYear}` : '\u2190'}
-        </button>
-        <div className="event-season-nav__label">
-          {activeSeasonYear ? `${activeSeasonYear} Season` : 'Season'}
-        </div>
-        <button
-          type="button"
-          className={`event-season-nav__button event-season-nav__button--right${isNextSeasonEnabled ? ' enabled' : ''}`}
-          onClick={() => handleSeasonChange(nextSeasonYear)}
-          disabled={!isNextSeasonEnabled}
-          title={isNextSeasonEnabled ? `Switch to ${nextSeasonYear} season` : 'Scroll to the far right to enable'}
-        >
-          {nextSeasonYear ? `${nextSeasonYear} \u2192` : '\u2192'}
-        </button>
       </div>
       <div className="event-selector-carousel-container">
         {events.length === 0 ? (
           <div className="loading-message">No events found for this season.</div>
         ) : (
-          <div
-            className="event-carousel"
-            ref={carouselRef}
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
-          >
-            {events.map((event, idx) => {
-              const dateStr = formatEventDate(event.date);
-              const isSelected = idx === currentIndex;
-              return (
-                <button
-                  type="button"
-                  key={event.id}
-                  className={`event-card${event.image_url ? ' has-image' : ''}${isSelected ? ' selected' : ''}${event.status === 'Complete' ? ' completed' : ''}`}
-                  onClick={() => handleSelect(idx)}
-                  aria-pressed={isSelected}
-                  ref={el => cardRefs.current[idx] = el}
-                >
-                  {event.image_url ? (
-                    <div className="event-image-container">
-                      <img 
-                        src={event.image_url} 
-                        alt={`${event.name} logo`}
-                        className="event-image"
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => {
-                          e.target.style.display = 'none';
-                          // Show text content when image fails to load
-                          const card = e.target.closest('.event-card');
-                          const textContent = card.querySelector('.event-text-content');
-                          if (textContent) {
-                            textContent.style.display = 'flex';
-                          }
-                        }}
-                      />
-                      {/* Status badge overlay */}
-                      <div className={`status-badge-overlay ${event.status === 'Complete' ? 'completed' : (event.has_fight_data === false ? 'coming-soon' : 'upcoming')}`}>
-                        {event.status === 'Complete' ? 'Completed' : (event.has_fight_data === false ? 'Coming Soon' : 'Upcoming')}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="event-text-content">
-                      <span className="event-title">{event.name}</span>
-                      {dateStr && <span className="event-date">{dateStr}</span>}
-                    </div>
-                  )}
+          <div className="event-poster-browser">
+            <div
+              id={carouselId}
+              className="event-carousel"
+              ref={carouselRef}
+              role="group"
+              aria-label="Season event posters"
+              onKeyDown={handleCarouselKeyDown}
+            >
+              {events.map((event, idx) => (
+                <EventPoster key={event.id} event={event} selected={idx === currentIndex}
+                  onSelect={() => handleSelect(idx)} cardRef={(element) => { cardRefs.current[idx] = element; }} />
+              ))}
+            </div>
+            {events.length > 1 && (
+              <div className="event-poster-pager" role="group" aria-label="Event navigation">
+                <button type="button" onClick={() => handleSelect(currentIndex - 1)}
+                  aria-label="Previous event" aria-controls={carouselId} disabled={currentIndex === 0}>
+                  <ChevronLeft size={20} aria-hidden="true" />
                 </button>
-              );
-            })}
+                <span aria-live="polite" aria-atomic="true">
+                  {currentIndex + 1} of {events.length}
+                  <span className="sr-only"> · {selectedEvent?.name}</span>
+                </span>
+                <button type="button" onClick={() => handleSelect(currentIndex + 1)}
+                  aria-label="Next event" aria-controls={carouselId} disabled={currentIndex === events.length - 1}>
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {fightCardAnchor && (
+              <a className="event-fight-card-link" href={fightCardAnchor}>
+                Fight card <ChevronDown size={16} aria-hidden="true" />
+              </a>
+            )}
           </div>
         )}
       </div>
-      {selectedEvent && (
+      {selectedEvent && userType === 'admin' && (
         <div className="event-admin-panel">
           <div className="event-admin-panel__content">
-            <div className="event-admin-panel__text">
-              <span className="event-admin-panel__label">{canManageAdminActions ? 'Admin' : 'Event'}</span>
-              <span className="event-admin-panel__title">{selectedEvent.name}</span>
-              {selectedEventDateStr && (
-                <div className="event-admin-panel__date">{selectedEventDateStr}</div>
-              )}
-              {selectedEventStartTimeLines.map((line) => (
-                <div key={line} className="event-admin-panel__time">{line}</div>
-              ))}
-              <div className="event-admin-panel__location">{selectedEventLocationDisplay}</div>
-              {!calendarSubscribed && getUpcomingCalendarEvents([selectedEvent]).length > 0 && (
-                <div className="event-calendar-actions">
-                  <button type="button" onClick={() => exportCalendar([selectedEvent])}>
-                    <CalendarPlus size={16} aria-hidden="true" /> Add event to calendar
-                  </button>
-                </div>
-              )}
-              {userType === 'admin' && (
-                <>
-                  <div className={`event-admin-session-indicator${canManageAdminActions ? ' active' : ''}`}>
-                    {canManageAdminActions
-                      ? 'Admin access active for this login session.'
-                      : 'Admin access unavailable. Log out and back in to restore admin controls.'}
-                  </div>
-                  {canManageAdminActions && (
-                    <p className="event-admin-panel__hint">
-                      Preview and import the fight card first, then mark the event as Final once scores are verified.
-                    </p>
-                  )}
-                </>
+            <div className="event-admin-panel__header">
+              <div className="event-admin-panel__text">
+                <h3 className="app-subsection-heading event-admin-panel__title">Event admin</h3>
+                {!canManageAdminActions && (
+                  <AdminFeedback feedback={{ type: 'error', message: 'Admin access unavailable. Log out and back in to restore admin controls.' }} />
+                )}
+              </div>
+              {canManageAdminActions && (
+                <button
+                  type="button"
+                  className="event-admin-tools-toggle"
+                  aria-controls={adminToolsId}
+                  aria-expanded={adminToolsOpen}
+                  onClick={() => setAdminToolsOpen((open) => !open)}
+                >
+                  {adminToolsOpen ? 'Hide admin tools' : 'Open admin tools'}
+                  <ChevronDown size={16} aria-hidden="true" />
+                </button>
               )}
             </div>
             {canManageAdminActions && (
-              <button
-                type="button"
-                className="event-admin-tools-toggle"
-                aria-expanded={adminToolsOpen}
-                onClick={() => setAdminToolsOpen((open) => !open)}
+              <section
+                id={adminToolsId}
+                aria-label="Admin tools"
+                className="event-admin-panel__actions"
+                hidden={!adminToolsOpen}
               >
-                {adminToolsOpen ? 'Hide admin tools' : 'Open admin tools'}
-              </button>
-            )}
-            {canManageAdminActions && adminToolsOpen && (
-              <div className="event-admin-panel__actions">
-                {finalizeFeedback && (
-                  <div className={`event-admin-feedback ${finalizeFeedback.type}`}>
-                    {finalizeFeedback.message}
+                <div className="event-admin-tool-groups">
+                  <div className="event-admin-tool-group">
+                    <h3 className="app-subsection-heading">Fight card</h3>
+                    <div className="event-admin-action-row">
+                      <button
+                        type="button"
+                        className={canImportFightCard ? 'event-admin-control' : 'event-admin-control event-admin-control--primary'}
+                        onClick={() => handlePreviewFightCard(selectedEvent)}
+                        disabled={isFightCardActionBusy}
+                      >
+                        {previewingEventId === selectedEvent.id
+                          ? 'Scraping…'
+                          : selectedEvent.has_fight_data
+                          ? 'Refresh fight card preview'
+                          : 'Scrape fight card'}
+                      </button>
+                      {canImportFightCard && (
+                        <button
+                          type="button"
+                          className="event-admin-control event-admin-control--primary"
+                          onClick={() => requestImportFightCard(selectedEvent)}
+                          disabled={isFightCardActionBusy}
+                        >
+                          {importingEventId === selectedEvent.id ? 'Importing…' : 'Import fight card'}
+                        </button>
+                      )}
+                      {hasFightCardPreview ? (
+                        <button
+                          type="button"
+                          className="event-admin-control"
+                          onClick={handleDiscardFightCardPreview}
+                          disabled={isFightCardActionBusy || discoveringUfcEvents}
+                        >
+                          {fightCardPreview.isImported ? 'Close editor' : 'Discard preview'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="event-admin-control"
+                          onClick={() => handleToggleImportedFightCardEditor(selectedEvent)}
+                          disabled={isFightCardActionBusy || discoveringUfcEvents || selectedEvent.has_fight_data === false}
+                        >
+                          {openingImportedEditorEventId === selectedEvent.id ? 'Opening editor…' : 'Edit fight card'}
+                        </button>
+                      )}
+                    </div>
+                    {selectedEvent.has_fight_data === false && (
+                      <p className="event-admin-tool-note">Import a fight card to enable editing and odds refresh.</p>
+                    )}
                   </div>
-                )}
-                <button
-                  className="event-admin-finalize-button"
-                  onClick={() => requestFinalizeEvent(selectedEvent)}
-                  disabled={finalizingEventId === selectedEvent.id}
-                >
-                  {finalizingEventId === selectedEvent.id
-                    ? 'Finalizing...'
-                    : selectedEvent.is_completed
-                    ? '👑 Recalculate Winners'
-                    : '👑 Mark Final & Crown Winners'}
-                </button>
-                {fightCardFeedback && (
-                  <div className={`event-admin-feedback ${fightCardFeedback.type}`}>
-                    {fightCardFeedback.message}
+                  <div className="event-admin-tool-group">
+                    <h3 className="app-subsection-heading">Maintenance</h3>
+                    <div className="event-admin-action-row">
+                      <button
+                        type="button"
+                        className="event-admin-control"
+                        onClick={() => handleRefreshOdds(selectedEvent)}
+                        disabled={isFightCardActionBusy || discoveringUfcEvents || selectedEvent.has_fight_data === false}
+                      >
+                        {refreshingOddsEventId === selectedEvent.id ? 'Refreshing odds…' : 'Refresh odds'}
+                      </button>
+                      <button
+                        type="button"
+                        className="event-admin-control"
+                        onClick={handleDiscoverUfcEvents}
+                        disabled={isFightCardActionBusy || discoveringUfcEvents}
+                      >
+                        {discoveringUfcEvents ? 'Discovering events…' : 'Discover UFC events'}
+                      </button>
+                    </div>
                   </div>
-                )}
-                {adminAccessFeedback && (
-                  <div className={`event-admin-feedback ${adminAccessFeedback.type}`}>
-                    {adminAccessFeedback.message}
-                  </div>
-                )}
-                <div className="event-admin-action-row">
-                  <button
-                    className="event-admin-preview-button"
-                    onClick={() => handlePreviewFightCard(selectedEvent)}
-                    disabled={isFightCardActionBusy}
-                  >
-                    {previewingEventId === selectedEvent.id
-                      ? 'Scraping...'
-                      : selectedEvent.has_fight_data
-                      ? 'Refresh Fight Card Preview'
-                      : 'Scrape Fight Card'}
-                  </button>
-                  {canImportFightCard && (
-                    <button
-                      className="event-admin-import-button"
-                      onClick={() => requestImportFightCard(selectedEvent)}
-                      disabled={isFightCardActionBusy}
-                    >
-                      {importingEventId === selectedEvent.id ? 'Importing...' : 'Import Fight Card'}
-                    </button>
-                  )}
                 </div>
-                {fightCardScrapeProgress && (
-                  previewingEventId === selectedEvent.id
-                  || (
-                    fightCardScrapeProgress.status === 'failed'
-                    && Number(fightCardScrapeProgress.eventId) === Number(selectedEvent.id)
-                  )
-                ) && (
+                <AdminFeedback feedback={adminAccessFeedback} />
+                {showFightCardFeedback && <AdminFeedback feedback={fightCardFeedback} />}
+                {showScrapeProgress && (
                   <div
                     className={`event-admin-scrape-progress event-admin-scrape-progress--${fightCardScrapeProgress.status || 'running'}`}
-                    role="status"
-                    aria-live="polite"
+                    role={showScrapeFailure ? 'alert' : 'status'}
                   >
                     <div className="event-admin-scrape-progress__heading">
                       <span>{fightCardScrapeProgress.label || 'Refreshing fight card'}</span>
-                      <strong>{Math.max(0, Math.min(100, Number(fightCardScrapeProgress.percent) || 0))}%</strong>
+                      <strong>{scrapePercent}%</strong>
                     </div>
                     <div
                       className="event-admin-scrape-progress__track"
@@ -1514,9 +1507,9 @@ function EventSelector({
                       aria-label="Fight-card refresh progress"
                       aria-valuemin="0"
                       aria-valuemax="100"
-                      aria-valuenow={Math.max(0, Math.min(100, Number(fightCardScrapeProgress.percent) || 0))}
+                      aria-valuenow={scrapePercent}
                     >
-                      <span style={{ width: `${Math.max(0, Math.min(100, Number(fightCardScrapeProgress.percent) || 0))}%` }} />
+                      <span style={{ width: `${scrapePercent}%` }} />
                     </div>
                     <div className="event-admin-scrape-progress__detail">
                       <span>{fightCardScrapeProgress.detail || 'Working…'}</span>
@@ -1530,53 +1523,39 @@ function EventSelector({
                     </div>
                   </div>
                 )}
-                <div className="event-admin-secondary-actions">
+                <div className="event-admin-results">
+                  <div>
+                    <h3 className="app-subsection-heading">Results</h3>
+                    {!selectedEvent.is_completed && (
+                      <p className="event-admin-tool-note">Verify scores before marking the event final.</p>
+                    )}
+                  </div>
                   <button
-                    className="event-admin-secondary-button"
-                    onClick={() => handleRefreshOdds(selectedEvent)}
-                    disabled={isFightCardActionBusy || discoveringUfcEvents || selectedEvent.has_fight_data === false}
+                    type="button"
+                    className={selectedEvent.is_completed ? 'event-admin-control' : 'event-admin-control event-admin-control--finalize'}
+                    onClick={() => requestFinalizeEvent(selectedEvent)}
+                    disabled={finalizingEventId === selectedEvent.id}
                   >
-                    {refreshingOddsEventId === selectedEvent.id ? 'Refreshing Odds...' : 'Refresh Odds'}
+                    {finalizingEventId === selectedEvent.id
+                      ? 'Finalizing…'
+                      : selectedEvent.is_completed
+                      ? 'Recalculate winners'
+                      : 'Mark final & crown winners'}
                   </button>
-                  <button
-                    className="event-admin-secondary-button"
-                    onClick={handleDiscoverUfcEvents}
-                    disabled={isFightCardActionBusy || discoveringUfcEvents}
-                  >
-                    {discoveringUfcEvents ? 'Discovering Events...' : 'Discover UFC Events'}
-                  </button>
-                  {!hasFightCardPreview && (
-                    <button
-                      className="event-admin-secondary-button"
-                      onClick={() => handleToggleImportedFightCardEditor(selectedEvent)}
-                      disabled={isFightCardActionBusy || discoveringUfcEvents || selectedEvent.has_fight_data === false}
-                    >
-                      {openingImportedEditorEventId === selectedEvent.id
-                        ? 'Opening Editor...'
-                        : 'Edit Fight Card'}
-                    </button>
-                  )}
-                  {hasFightCardPreview && (
-                    <button
-                      className="event-admin-secondary-button"
-                      onClick={handleDiscardFightCardPreview}
-                      disabled={isFightCardActionBusy || discoveringUfcEvents}
-                    >
-                      {fightCardPreview.isImported ? 'Close Editor' : 'Discard Preview'}
-                    </button>
-                  )}
+                  <AdminFeedback feedback={finalizeFeedback} />
                 </div>
-                {fightCardPreview && (
+                {adminToolsOpen && fightCardPreview && (
                   <div className="event-admin-import-preview">
+                    <h3 className="app-subsection-heading">{fightCardPreview.isImported ? 'Imported fight card' : 'Preview details'}</h3>
                     <div className="event-admin-import-preview__stats">
-                      <span>{fightCardPreview.fightCount} fights</span>
-                      <span>{fightCardPreview.rowCount} rows</span>
-                      <span>{fightCardPreview.existingFightCardRowCount} existing rows</span>
-                      <span>{fightCardPreview.existingFightResultCount} existing results</span>
+                      <span>{formatCount(fightCardPreview.fightCount, 'fight')}</span>
+                      <span>{formatCount(fightCardPreview.rowCount, 'row')}</span>
+                      <span>{formatCount(fightCardPreview.existingFightCardRowCount, 'existing row')}</span>
+                      <span>{formatCount(fightCardPreview.existingFightResultCount, 'existing result')}</span>
                     </div>
                     {previewCompletenessItems.length > 0 && (
                       <div className="event-admin-import-preview__section">
-                        <div className="event-admin-import-preview__title">Scrape Coverage</div>
+                        <h4 className="event-admin-import-preview__title">Scrape Coverage</h4>
                         <div className="event-admin-import-preview__coverage">
                           {previewCompletenessItems.map((item) => (
                             <span
@@ -1614,6 +1593,38 @@ function EventSelector({
                         {previewStatusMessage}
                       </div>
                     )}
+                    {fightCardPreview.eventFieldChanges?.length > 0 && (
+                      <div className="event-admin-import-preview__section">
+                        <h4 className="event-admin-import-preview__title">Event updates</h4>
+                        <ul className="event-admin-import-preview__list">
+                          {fightCardPreview.eventFieldChanges.map((change) => (
+                            <li key={change.field}>
+                              {change.field}: {change.from || 'empty'} {' -> '} {change.to || 'empty'}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {fightCardPreview.warnings?.length > 0 && (
+                      <div className="event-admin-import-preview__section">
+                        <h4 className="event-admin-import-preview__title">Warnings</h4>
+                        <ul className="event-admin-import-preview__list">
+                          {fightCardPreview.warnings.map((warning) => (
+                            <li key={warning}>{warning}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {fightCardPreview.blockers?.length > 0 && (
+                      <div className="event-admin-import-preview__section event-admin-import-preview__section--blocker">
+                        <h4 className="event-admin-import-preview__title">Blockers</h4>
+                        <ul className="event-admin-import-preview__list">
+                          {fightCardPreview.blockers.map((blocker) => (
+                            <li key={blocker}>{blocker}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {editablePreviewRows.length > 0 && (
                       <Suspense fallback={<p role="status">Loading fighter editor…</p>}>
                       <FighterDetailsEditor
@@ -1637,7 +1648,7 @@ function EventSelector({
                     <div className="event-admin-import-preview__section event-admin-scrape-log">
                       <div className="event-admin-scrape-log__header">
                         <div>
-                          <div className="event-admin-import-preview__title">Fighter Source Scrape Log</div>
+                          <h4 className="event-admin-import-preview__title">Fighter Source Scrape Log</h4>
                           <div className="event-admin-import-preview__meta">Newest attempts first</div>
                         </div>
                         <button
@@ -1703,38 +1714,6 @@ function EventSelector({
                         )}
                       </div>
                     </div>
-                    {fightCardPreview.eventFieldChanges?.length > 0 && (
-                      <div className="event-admin-import-preview__section">
-                        <div className="event-admin-import-preview__title">Event updates</div>
-                        <ul className="event-admin-import-preview__list">
-                          {fightCardPreview.eventFieldChanges.map((change) => (
-                            <li key={change.field}>
-                              {change.field}: {change.from || 'empty'} {' -> '} {change.to || 'empty'}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {fightCardPreview.warnings?.length > 0 && (
-                      <div className="event-admin-import-preview__section">
-                        <div className="event-admin-import-preview__title">Warnings</div>
-                        <ul className="event-admin-import-preview__list">
-                          {fightCardPreview.warnings.map((warning) => (
-                            <li key={warning}>{warning}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {fightCardPreview.blockers?.length > 0 && (
-                      <div className="event-admin-import-preview__section event-admin-import-preview__section--blocker">
-                        <div className="event-admin-import-preview__title">Blockers</div>
-                        <ul className="event-admin-import-preview__list">
-                          {fightCardPreview.blockers.map((blocker) => (
-                            <li key={blocker}>{blocker}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
                     {fightCardPreview.previewToken && fightCardPreview.expiresAt && (
                       <div className="event-admin-import-preview__expiry">
                         {fightCardPreview.isImported ? 'Editor session' : 'Preview token'} ready until {new Date(fightCardPreview.expiresAt).toLocaleTimeString([], {
@@ -1745,7 +1724,7 @@ function EventSelector({
                     )}
                   </div>
                 )}
-              </div>
+              </section>
             )}
           </div>
         </div>

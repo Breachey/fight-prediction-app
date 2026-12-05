@@ -1,7 +1,52 @@
 export function parseFighterMetric(value) {
-  if (value === null || value === undefined || value === '') return null;
+  if (value == null || String(value).trim() === '') return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function parseSignedMetric(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const parsed = Number(String(value).trim().replace(/^−/, '-'));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parsePhysicalMeasure(value) {
+  const amount = parseFighterMetric(value);
+  return amount > 0 ? amount : null;
+}
+
+function getRecordWinRate(value) {
+  const match = String(value || '').trim().match(/^(\d+)\s*[-–]\s*(\d+)(?:\s*[-–]\s*(\d+))?(?:\s*\(\d+\s*NC\))?$/i);
+  if (!match) return null;
+  const [wins, losses, draws] = match.slice(1).map((count) => Number(count || 0));
+  const total = wins + losses + draws;
+  return total > 0 ? wins / total : null;
+}
+
+function getMarketImpliedProbability(value) {
+  if (/^(even|evens)$/i.test(String(value || '').trim())) return 0.5;
+  const odds = parseSignedMetric(value);
+  if (odds === null || Math.abs(odds) < 100) return null;
+  return odds < 0 ? -odds / (100 - odds) : 100 / (100 + odds);
+}
+
+export function getFighterStatAdvantages(fight) {
+  const comparisons = [
+    ['rank', parseFighterMetric, 'lower'],
+    ['record', getRecordWinRate],
+    ['odds', getMarketImpliedProbability],
+    ['height', parsePhysicalMeasure],
+    ['reach', parsePhysicalMeasure],
+    ['streak', parseSignedMetric],
+  ];
+
+  return Object.fromEntries(comparisons.map(([key, parse, direction]) => {
+    const red = parse(fight?.[`fighter1_${key}`]);
+    const blue = parse(fight?.[`fighter2_${key}`]);
+    if (red === null || blue === null || red === blue) return [key, null];
+    const redLeads = direction === 'lower' ? red < blue : red > blue;
+    return [key, redLeads ? 'fighter1' : 'fighter2'];
+  }));
 }
 
 export function getComparisonWidth(value, opponentValue, minimumMax = 1) {

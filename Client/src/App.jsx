@@ -5,6 +5,8 @@ import { Link, Routes, Route, useLocation, useNavigate } from 'react-router-dom'
 import UserAuth from './UserAuth'; // User login/signup component
 import SplashScreen from './components/SplashScreen'; // Splash/loading screen
 import NotificationCenter from './components/NotificationCenter';
+import SiteViewCount from './components/SiteViewCount';
+import FooterCalendar from './components/FooterCalendar';
 import logo from './assets/fytpix_400x400.webp';
 import { API_URL } from './config';
 import { APP_VERSION_LABEL } from './buildInfo';
@@ -219,11 +221,12 @@ function App() {
     }
   }, [isMenuOpen]);
 
-  const updateWorkspaceUrl = useCallback((nextEventId, nextView = activeWorkspaceView, { replace = false } = {}) => {
-    navigate(`/${buildWorkspaceSearch(nextEventId, nextView)}`, { replace });
+  const updateWorkspaceUrl = useCallback((nextEventId, nextView = activeWorkspaceView, { replace = false, stayOnCarousel = false } = {}) => {
+    const state = stayOnCarousel ? { stayOnCarousel: true } : null;
+    navigate(`/${buildWorkspaceSearch(nextEventId, nextView)}`, { replace, state });
   }, [activeWorkspaceView, navigate]);
 
-  const handleEventSelect = useCallback((eventId) => {
+  const handleEventSelect = useCallback((eventId, { stayOnCarousel = false } = {}) => {
     setSelectedEventId(eventId);
     try {
       localStorage.setItem(LAST_EVENT_STORAGE_KEY, String(eventId));
@@ -232,7 +235,7 @@ function App() {
     }
     const currentQueryEventId = new URLSearchParams(location.search).get('event');
     if (String(currentQueryEventId || '') !== String(eventId)) {
-      updateWorkspaceUrl(eventId, activeWorkspaceView, { replace: !currentQueryEventId });
+      updateWorkspaceUrl(eventId, activeWorkspaceView, { replace: !currentQueryEventId, stayOnCarousel });
     }
   }, [activeWorkspaceView, location.search, updateWorkspaceUrl]);
 
@@ -285,6 +288,7 @@ function App() {
           <UserAuth onAuthenticate={handleAuthentication} />
           <footer className="footer">
             <span>Made by Scrap & Screach</span>
+            <SiteViewCount />
             <span className="footer-version">{APP_VERSION_LABEL}</span>
           </footer>
         </div>
@@ -385,13 +389,13 @@ function App() {
                 <EventSelector 
                   onEventSelect={handleEventSelect}
                   selectedEventId={selectedEventId}
+                  fightCardAnchor={activeWorkspaceView === 'picks' ? '#event-fights' : undefined}
                   onSelectedEventChange={setSelectedEvent}
                   userType={user.user_type}
-                  userId={user.user_id}
                   onFightCardImportComplete={handleFightCardImportComplete}
                 />
               </div>
-              {activeWorkspaceView === 'picks' && <div className="section fights-section workspace-view">
+              {activeWorkspaceView === 'picks' && <div className="section fights-section workspace-view" id="event-fights">
                 <Fights
                   eventId={selectedEventId}
                   username={user.username}
@@ -401,6 +405,7 @@ function App() {
                   refreshToken={fightCardRefreshToken}
                   isEventComplete={Boolean(selectedEvent?.is_completed)}
                   showAIUsers={showAIUsers}
+                  autoFocusInitialFight={!location.state?.stayOnCarousel}
                 />
               </div>}
               {activeWorkspaceView === 'props' && <div className="section prop-pix-section workspace-view">
@@ -452,7 +457,9 @@ function App() {
             <span id="footer-ai-preference-state">{showAIUsers ? 'Shown' : 'Hidden'}</span>
           </button>
         </div>
+        <FooterCalendar />
         <span>Made by Scrap & Screach</span>
+        <SiteViewCount />
         <span className="footer-version">{APP_VERSION_LABEL}</span>
       </footer>
     </div>

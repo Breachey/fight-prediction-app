@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, Pencil } from 'lucide-react';
 import { API_URL } from '../config';
 import { fetchWithAdminSession } from '../utils/adminSession';
 import {
@@ -17,6 +17,7 @@ async function request(url, options) {
 }
 
 export default function FightDetailsPanel({ eventId, fightId, onSaved }) {
+  const panelId = useId();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState([]);
   const [edits, setEdits] = useState({});
@@ -102,19 +103,24 @@ export default function FightDetailsPanel({ eventId, fightId, onSaved }) {
   const busy = loading || savingKey !== null || scrapingKey !== null;
   return (
     <div className="fight-details-panel">
-      <button type="button" className="admin-edit-button" aria-expanded={open} disabled={busy}
+      <button type="button" className="fight-admin__button fight-admin__toggle fight-details-panel__toggle"
+        aria-expanded={open} aria-controls={panelId} disabled={busy}
         onClick={() => open ? dirty ? setConfirmClose(true) : close() : setOpen(true)}>
-        {open ? <X size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
-        {open ? 'Close Fighter Details' : 'Edit Fighter Details'}
+        <span><Pencil size={16} aria-hidden="true" /> {open ? 'Hide fighter details' : 'Edit fighter details'}</span>
+        <ChevronDown size={16} aria-hidden="true" />
       </button>
-      {open && <>
-        {loading && <p role="status">Loading fighter details…</p>}
-        {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
-        {!loading && !rows.length && feedback?.error && <button type="button" onClick={() => setLoadAttempt((value) => value + 1)}>Try Again</button>}
-        {!loading && rows.length > 0 && <FighterDetailsEditor rows={rows} edits={edits} filter={filter}
-          onFilterChange={setFilter} onChange={(key, field, value) => setEdits((current) => ({ ...current, [key]: { ...current[key], [field]: value } }))}
-          onSave={save} onScrape={scrape} busy={busy} savingKey={savingKey} scrapingKeys={scrapingKey ? [scrapingKey] : []} />}
-      </>}
+      <div id={panelId} className="fight-details-panel__content" hidden={!open}>
+        {open && <>
+          {loading && <p className="fight-admin__feedback" role="status">Loading fighter details…</p>}
+          {feedback && <p className="fight-admin__feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+          {!loading && !rows.length && feedback?.error && (
+            <button type="button" className="fight-admin__button" onClick={() => setLoadAttempt((value) => value + 1)}>Try again</button>
+          )}
+          {!loading && rows.length > 0 && <FighterDetailsEditor rows={rows} edits={edits} filter={filter}
+            onFilterChange={setFilter} onChange={(key, field, value) => setEdits((current) => ({ ...current, [key]: { ...current[key], [field]: value } }))}
+            onSave={save} onScrape={scrape} busy={busy} savingKey={savingKey} scrapingKeys={scrapingKey ? [scrapingKey] : []} />}
+        </>}
+      </div>
       <ConfirmDialog open={confirmClose} title="Discard unsaved fighter details?" summary="Your saved details will stay unchanged."
         confirmLabel="Discard Changes" onConfirm={close} onCancel={() => setConfirmClose(false)} />
     </div>
