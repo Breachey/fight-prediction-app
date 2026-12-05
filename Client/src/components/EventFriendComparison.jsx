@@ -1,82 +1,178 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Check, LockKeyhole, X } from 'lucide-react';
 import SquidAvatar from './SquidAvatar';
 import './EventFriendComparison.css';
+
+const FIGHT_FILTERS = [
+  { id: 'all', label: 'All', matches: () => true },
+  { id: 'agreed', label: 'Agreed', matches: fight => fight.comparison_state === 'agreement' },
+  { id: 'split', label: 'Split', matches: fight => fight.comparison_state === 'disagreement' },
+  { id: 'live', label: 'Live splits', matches: fight => fight.is_sweat },
+];
+
+const CORNER_ORDER = { red: 0, blue: 2 };
 
 function formatPoints(points) {
   const value = Number(points) || 0;
   return `${value} ${value === 1 ? 'pt' : 'pts'}`;
 }
 
-function getFightStateCopy(fight, friendName) {
-  if (fight.comparison_state === 'locked') {
-    return { label: 'Locked', detail: 'Make your pick' };
-  }
-  if (fight.comparison_state === 'canceled') {
-    return { label: 'Canceled', detail: 'No sweat' };
-  }
-  if (fight.is_completed && fight.result_type === 'draw') {
-    return { label: 'Draw', detail: 'No points' };
-  }
-  if (fight.is_completed && fight.result_type === 'no_contest') {
-    return { label: 'No contest', detail: 'No points' };
-  }
-  if (fight.comparison_state === 'agreement') {
-    if (!fight.is_completed) return { label: 'Agree', detail: 'Same side' };
-    if (fight.viewer_pick?.is_correct) return { label: 'Agree', detail: 'Both hit' };
-    return { label: 'Agree', detail: 'Both missed' };
-  }
+function getFightStatus(fight) {
+  if (fight.comparison_state === 'canceled') return 'Canceled';
+  if (fight.comparison_state === 'locked') return 'Locked';
+  if (fight.is_completed && fight.result_type === 'draw') return 'Draw';
+  if (fight.is_completed && fight.result_type === 'no_contest') return 'No contest';
+  if (fight.is_sweat) return 'Live split';
+  if (fight.comparison_state === 'agreement') return 'Agreed';
   if (fight.comparison_state === 'disagreement') {
-    if (fight.is_sweat) return { label: 'Sweat', detail: 'Opposite sides' };
-    if (fight.viewer_pick?.is_correct) return { label: 'Your edge', detail: 'You called it' };
-    if (fight.friend_pick?.is_correct) return { label: `${friendName}'s edge`, detail: 'They called it' };
-    return { label: 'Split', detail: 'No winner' };
+    if (fight.viewer_pick?.is_correct) return 'Your edge';
+    if (fight.friend_pick?.is_correct) return 'Friend’s edge';
+    return 'Split picks';
   }
-  if (fight.comparison_state === 'friend_missing') {
-    return { label: 'No pick', detail: `${friendName} sat out` };
-  }
-  if (fight.comparison_state === 'viewer_missing') {
-    return { label: 'No pick', detail: 'You sat out' };
-  }
-  return { label: 'No picks', detail: 'Both sat out' };
+  return null;
 }
 
-function PickLane({ pick, hidden = false, side, fallback }) {
-  const resultLabel = pick?.is_correct === true
-    ? 'Correct'
-    : pick?.is_correct === false
-      ? 'Missed'
-      : null;
+function PickLane({ pick, player, hidden = false }) {
+  const corner = pick?.corner === 'red' || pick?.corner === 'blue' ? pick.corner : null;
+  const correct = pick?.is_correct === true;
+  const missed = pick?.is_correct === false;
 
   return (
-    <div className={`friend-comparison__pick friend-comparison__pick--${side}`}>
-      <strong>{hidden ? 'Hidden' : pick?.fighter_name || fallback}</strong>
-      {hidden ? (
-        <small>Reveals after your pick</small>
-      ) : pick ? (
-        <small>
-          <span className={`friend-comparison__corner friend-comparison__corner--${pick.corner || 'unknown'}`}>
-            {pick.corner ? `${pick.corner} corner` : 'Pick'}
-          </span>
-          {resultLabel && <span>{resultLabel} · {formatPoints(pick.points)}</span>}
-        </small>
+    <div className="friend-comparison__pick">
+      <span className="sr-only">{player} pick </span>
+      {hidden || !pick ? (
+        <span className="friend-comparison__pick-empty">{hidden ? 'Hidden' : 'No pick'}</span>
       ) : (
-        <small>No selection</small>
+        <>
+          <span className="friend-comparison__pick-name">
+            {corner && (
+              <>
+                <span className="friend-comparison__corner" data-corner={corner} title={`${corner} corner`} aria-hidden="true">
+                  {corner === 'red' ? 'R' : 'B'}
+                </span>
+                <span className="sr-only">{corner} corner </span>
+              </>
+            )}
+            {pick.fighter_name || 'Unknown fighter'}
+          </span>
+          {correct && (
+            <span className="friend-comparison__pick-result is-correct">
+              <Check size={13} aria-hidden="true" />
+              <span className="sr-only">Correct </span>
+              {Number(pick.points) > 0 ? '+' : ''}{formatPoints(pick.points)}
+            </span>
+          )}
+          {missed && (
+            <span className="friend-comparison__pick-result">
+              <X size={13} aria-hidden="true" />
+              Missed
+              {Boolean(Number(pick.points)) && ` · ${formatPoints(pick.points)}`}
+            </span>
+          )}
+        </>
       )}
     </div>
   );
 }
 
-function PersonScore({ person, label, points, side }) {
+function PersonScore({ person, label, points }) {
   return (
-    <div className={`friend-comparison__person friend-comparison__person--${side}`}>
+    <div className="friend-comparison__person">
       <span className="friend-comparison__avatar">
-        <SquidAvatar config={person?.avatar_config} title={`${person?.username || label} avatar`} animated={false} />
+        <SquidAvatar config={person?.avatar_config} decorative />
       </span>
       <span className="friend-comparison__person-copy">
-        <small>{label}</small>
-        <strong>{person?.username || label}</strong>
+        <span>{label}</span>
+        <strong>{Number(points) || 0}<small> pts</small></strong>
       </span>
-      <b>{formatPoints(points)}</b>
+    </div>
+  );
+}
+
+function ComparisonFight({ fight }) {
+  const status = getFightStatus(fight);
+  const matchup = [...(fight.matchup || [])]
+    .sort((a, b) => (CORNER_ORDER[a.corner] ?? 1) - (CORNER_ORDER[b.corner] ?? 1))
+    .map(fighter => fighter.fighter_name)
+    .filter(Boolean);
+
+  return (
+    <li className="friend-comparison__fight">
+      <div className="friend-comparison__fight-header">
+        <h5>{matchup.join(' vs ') || `Fight ${fight.fight_order}`}</h5>
+        {status && (
+          <span className={`friend-comparison__fight-status${fight.is_sweat ? ' is-live' : ''}`}>
+            {status}
+          </span>
+        )}
+      </div>
+      {fight.comparison_state === 'locked' ? (
+        <p className="friend-comparison__locked">
+          <LockKeyhole size={13} aria-hidden="true" />
+          Make your pick to reveal your friend’s.
+        </p>
+      ) : (
+        <div className="friend-comparison__pick-lanes">
+          <PickLane pick={fight.viewer_pick} player="Your" />
+          <PickLane pick={fight.is_visible ? fight.friend_pick : null} hidden={!fight.is_visible && !fight.is_canceled} player="Friend’s" />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function FightComparisonList({ fights }) {
+  const [filter, setFilter] = useState('all');
+  const filters = FIGHT_FILTERS.map(option => ({ ...option, fights: fights.filter(option.matches) }));
+  const activeFilter = filters.find(option => option.id === filter);
+  const groups = new Map();
+
+  activeFilter.fights.forEach(fight => {
+    const segment = fight.card_segment || 'Fight card';
+    if (!groups.has(segment)) groups.set(segment, []);
+    groups.get(segment).push(fight);
+  });
+
+  return (
+    <div className="friend-comparison__fight-list">
+      <div className="friend-comparison__list-header">
+        <h3 className="app-subsection-heading">Fight by fight</h3>
+        <div className="friend-comparison__filters" role="group" aria-label="Filter fights">
+          {filters.map(option => (
+            <button
+              type="button"
+              key={option.id}
+              aria-pressed={option.id === filter}
+              onClick={() => setFilter(option.id)}
+            >
+              {option.label}{' '}<span>{option.fights.length}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <span className="sr-only" role="status">
+        {activeFilter.fights.length} {activeFilter.fights.length === 1 ? 'fight' : 'fights'} shown
+      </span>
+      {groups.size > 0 ? (
+        <>
+          <div className="friend-comparison__pick-lanes friend-comparison__lane-labels" aria-hidden="true">
+            <span>Your picks</span>
+            <span>Friend’s picks</span>
+          </div>
+          {[...groups].map(([segment, segmentFights]) => (
+            <div className="friend-comparison__segment" key={segment}>
+              <h4>{segment}</h4>
+              <ul className="friend-comparison__fights" role="list">
+                {segmentFights.map(fight => <ComparisonFight key={fight.fight_id} fight={fight} />)}
+              </ul>
+            </div>
+          ))}
+        </>
+      ) : (
+        <p className="friend-comparison__state">
+          {filter === 'all' ? 'No fights to compare yet.' : `No ${activeFilter.label.toLowerCase()} ${filter === 'live' ? 'on this card' : 'picks on this card'}.`}
+        </p>
+      )}
     </div>
   );
 }
@@ -89,138 +185,61 @@ function EventFriendComparison({
   onFriendChange,
   onRetry,
 }) {
-  if (isLoading && !comparison) {
-    return <div className="friend-comparison-state" role="status">Loading friend matchup…</div>;
-  }
+  if (!comparison && !isLoading && !error) return null;
 
-  if (error && !comparison) {
-    return (
-      <div className="friend-comparison-state friend-comparison-state--error" role="alert">
-        <span>{error}</span>
-        {onRetry && <button type="button" onClick={onRetry}>Retry comparison</button>}
-      </div>
-    );
-  }
-
-  if (!comparison) return null;
-
-  const friends = comparison.friends || [];
-  const friend = comparison.selected_friend;
-  const summary = comparison.summary || {};
+  const friends = comparison?.friends || [];
+  const friend = comparison?.selected_friend;
+  const summary = comparison?.summary || {};
+  const pointEdge = Number(summary.points_edge) || 0;
+  const lead = pointEdge > 0 ? 'You lead' : 'Your friend leads';
+  const displayedFriendId = !error && selectedFriendId ? selectedFriendId : (friend?.user_id || '');
 
   return (
-    <section className="friend-comparison" aria-labelledby="friend-comparison-title" aria-busy={isLoading}>
+    <section className="friend-comparison" aria-labelledby="friend-comparison-title">
       <header className="friend-comparison__header">
-        <div>
-          <p className="app-section-heading friend-comparison__kicker">Card matchup</p>
-          <h2 id="friend-comparison-title" className="app-content-heading friend-comparison__title">
-            Compare with a friend
-          </h2>
-        </div>
-        {isLoading && <span className="friend-comparison__updating" role="status">Updating…</span>}
-      </header>
-
-      {error && (
-        <div className="friend-comparison__inline-error" role="alert">
-          <span>{error} Showing the last comparison we loaded.</span>
-          {onRetry && <button type="button" onClick={onRetry}>Retry</button>}
-        </div>
-      )}
-
-      {friends.length === 0 ? (
-        <div className="friend-comparison__empty">
-          No friends have picks on this card yet.
-        </div>
-      ) : (
-        <>
+        <h2 id="friend-comparison-title" className="app-content-heading">Compare with a friend</h2>
+        {friends.length > 0 && (
           <label className="friend-comparison__selector">
             <span>Friend</span>
-            <select
-              value={selectedFriendId || friend?.user_id || ''}
-              onChange={(event) => onFriendChange?.(event.target.value)}
-              disabled={isLoading}
-            >
-              {friends.map((candidate) => (
+            <select value={displayedFriendId} onChange={event => onFriendChange?.(event.target.value)}>
+              {friends.map(candidate => (
                 <option key={candidate.user_id} value={candidate.user_id}>
-                  {candidate.username} · {candidate.pick_count} picks
+                  {candidate.username} · {candidate.pick_count} {Number(candidate.pick_count) === 1 ? 'pick' : 'picks'}
                 </option>
               ))}
             </select>
           </label>
+        )}
+      </header>
 
-          {friend && (
-            <>
-              <div className="friend-comparison__scoreboard">
-                <PersonScore
-                  person={comparison.viewer}
-                  label="You"
-                  points={summary.viewer_points}
-                  side="viewer"
-                />
-                <div className="friend-comparison__versus" aria-label={`${summary.points_edge || 0} point edge`}>
-                  <span>VS</span>
-                  <strong>
-                    {Number(summary.points_edge) === 0
-                      ? 'Tied'
-                      : `${Number(summary.points_edge) > 0 ? '+' : ''}${summary.points_edge}`}
-                  </strong>
-                </div>
-                <PersonScore
-                  person={friend}
-                  label="Friend"
-                  points={summary.friend_points}
-                  side="friend"
-                />
-              </div>
+      {error && (
+        <div className="friend-comparison__state friend-comparison__state--error" role="alert">
+          <span>{error}{friend && ' Showing the last matchup.'}</span>
+          {onRetry && <button type="button" onClick={onRetry} disabled={isLoading}>Try again</button>}
+        </div>
+      )}
 
-              <dl className="friend-comparison__stats">
-                <div>
-                  <dt>Agreements</dt>
-                  <dd>{summary.agreements || 0}</dd>
-                </div>
-                <div>
-                  <dt>Disagreements</dt>
-                  <dd>{summary.disagreements || 0}</dd>
-                </div>
-                <div className={Number(summary.remaining_sweats) > 0 ? 'is-live' : ''}>
-                  <dt>Remaining sweats</dt>
-                  <dd>{summary.remaining_sweats || 0}</dd>
-                </div>
-              </dl>
+      {isLoading && !comparison && (
+        <div className="friend-comparison__skeleton" role="status">
+          <span className="sr-only">Loading comparison…</span>
+        </div>
+      )}
+      {comparison && friends.length === 0 && (
+        <p className="friend-comparison__state">No friends have picks on this card yet.</p>
+      )}
 
-              <div className="friend-comparison__fight-list">
-                <h3 className="app-subsection-heading friend-comparison__fight-list-title">Fight by fight</h3>
-                {comparison.fights.map((fight) => {
-                  const stateCopy = getFightStateCopy(fight, friend.username);
-                  const matchup = (fight.matchup || []).map((fighter) => fighter.fighter_name).join(' vs ');
-                  return (
-                    <article
-                      key={fight.fight_id}
-                      className={`friend-comparison__fight friend-comparison__fight--${fight.comparison_state}`}
-                    >
-                      <div className="friend-comparison__fight-meta">
-                        <span>{fight.card_segment || 'Fight card'}</span>
-                        <strong>{matchup || `Fight ${fight.fight_order}`}</strong>
-                      </div>
-                      <div className="friend-comparison__fight-grid">
-                        <PickLane pick={fight.viewer_pick} side="viewer" fallback="No pick" />
-                        <div className="friend-comparison__fight-state">
-                          <strong>{stateCopy.label}</strong>
-                          <small>{stateCopy.detail}</small>
-                        </div>
-                        <PickLane
-                          pick={fight.friend_pick}
-                          hidden={!fight.is_visible}
-                          side="friend"
-                          fallback="No pick"
-                        />
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </>
-          )}
+      {friend && (
+        <>
+          <div className="friend-comparison__scoreboard" aria-label="Matchup score" role="group">
+            <div className="friend-comparison__scores">
+              <PersonScore person={comparison.viewer} label="You" points={summary.viewer_points} />
+              <PersonScore person={friend} label={friend.username} points={summary.friend_points} />
+            </div>
+            <p className="friend-comparison__lead" role="status">
+              {isLoading ? 'Updating matchup…' : pointEdge ? `${lead} by ${formatPoints(Math.abs(pointEdge))}` : 'Tied'}
+            </p>
+          </div>
+          <FightComparisonList key={comparison.event?.event_id} fights={comparison.fights || []} />
         </>
       )}
     </section>

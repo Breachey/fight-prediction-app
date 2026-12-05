@@ -282,46 +282,6 @@ function AvatarEyes({ eyes, color, accentColor, eyeY, spacing }) {
   );
 }
 
-function AvatarStreakEffect({ type, clipId }) {
-  if (type === 'hot') {
-    return (
-      <g className="squid-avatar__streak squid-avatar__streak--hot" aria-hidden="true">
-        <path className="squid-avatar__flame squid-avatar__flame--outer" d="M23 101 C9 84 22 69 16 49 C32 57 30 73 40 78 C38 57 50 43 48 19 C54 13 58 5 60 -3 C73 17 68 42 77 53 C79 33 92 25 96 7 C109 31 98 55 105 68 C114 84 102 96 96 101Z" fill="#E9170D" />
-        <path className="squid-avatar__flame squid-avatar__flame--inner" d="M34 99 C26 85 39 75 36 61 C50 69 48 83 58 86 C55 67 67 55 65 36 C78 53 73 72 86 78 C93 84 90 93 86 99Z" fill="#F99EAD" />
-        <path className="squid-avatar__ember squid-avatar__ember--one" d="M30 46 C24 39 29 34 31 29 C36 37 34 42 30 46Z" fill="#F99EAD" />
-        <path className="squid-avatar__ember squid-avatar__ember--two" d="M88 36 C83 30 87 25 90 20 C94 28 92 33 88 36Z" fill="#E9170D" />
-      </g>
-    );
-  }
-
-  if (type === 'cold') {
-    return (
-      <g className="squid-avatar__streak squid-avatar__streak--cold" aria-hidden="true">
-        <g className="squid-avatar__ice-shards" fill="#2B31B2" stroke="#FCFBFD" strokeWidth="1.2" strokeLinejoin="round">
-          <path d="M25 87 15 94 25 98 30 91Z" />
-          <path d="M39 101 34 112 45 106Z" />
-          <path d="M78 103 84 114 90 103Z" />
-          <path d="M94 85 108 91 98 99Z" />
-        </g>
-        <g clipPath={`url(#${clipId})`} className="squid-avatar__frost-overlay" fill="#FCFBFD">
-          <path d="M10 77 C29 69 38 82 56 73 C75 64 88 77 110 67 V120 H10Z" opacity="0.24" />
-          <circle cx="32" cy="48" r="2.1" />
-          <circle cx="86" cy="43" r="1.6" />
-          <circle cx="48" cy="81" r="1.7" />
-          <circle cx="72" cy="91" r="2" />
-        </g>
-        <g className="squid-avatar__snow" fill="#FCFBFD">
-          <circle cx="22" cy="48" r="1.8" />
-          <circle cx="98" cy="59" r="2" />
-          <circle cx="84" cy="27" r="1.4" />
-        </g>
-      </g>
-    );
-  }
-
-  return null;
-}
-
 function AvatarReaction({ reaction, eyeY, spacing, bodyColor, detailColor }) {
   const leftX = 60 - spacing;
   const rightX = 60 + spacing;
@@ -358,24 +318,12 @@ function SquidAvatar({
   title = 'Avatar',
   decorative = false,
   animated = false,
-  streakType = null,
-  streakCount = 0,
   reaction = null,
 }) {
   const normalized = normalizeAvatarConfig(config);
   const geometry = scalePath(normalized.character, normalized);
   const eyeColor = normalized.eyeColor;
   const eyeAccent = getAvatarContrastColor(eyeColor);
-  const numericStreakCount = Math.max(0, Number(streakCount) || 0);
-  const activeStreak = streakType === 'hot' && numericStreakCount >= 3
-    ? 'hot'
-    : streakType === 'cold' && numericStreakCount >= 2
-      ? 'cold'
-      : null;
-  const streakThreshold = activeStreak === 'hot' ? 3 : 2;
-  const streakIntensity = activeStreak
-    ? Math.min(1, 0.34 + ((numericStreakCount - streakThreshold) * 0.13))
-    : 0;
   const rawId = useId();
   const clipId = `avatar-clip-${rawId.replace(/:/g, '')}`;
   const sizeScale = normalized.size / 100;
@@ -390,13 +338,9 @@ function SquidAvatar({
     '--squid-eye-duration': `${(7.4 - (motionScale * 2)).toFixed(2)}s`,
     '--squid-phase': `${phase}s`,
     '--squid-reaction-phase': `${phase - 4.3}s`,
-    '--squid-streak-intensity': streakIntensity.toFixed(2),
-    '--squid-streak-opacity': (0.2 + (streakIntensity * 0.78)).toFixed(2),
-    '--squid-streak-scale': (0.82 + (streakIntensity * 0.28)).toFixed(2),
   };
   const stateClasses = [
     animated && normalized.motion > 0 ? 'squid-avatar--animated' : '',
-    activeStreak ? `squid-avatar--${activeStreak}` : '',
     animated && reaction ? `squid-avatar--reaction-${reaction}` : '',
     className,
   ].filter(Boolean).join(' ');
@@ -414,12 +358,10 @@ function SquidAvatar({
       <defs><clipPath id={clipId}><path d={geometry.path} transform={geometry.transform || undefined} /></clipPath></defs>
       <g transform={`translate(60 60) scale(${sizeScale}) translate(-60 -60)`}>
         <g className="squid-avatar__motion">
-          {activeStreak === 'hot' && <AvatarStreakEffect type="hot" clipId={clipId} />}
           <g transform={geometry.transform || undefined}>
             <path className="squid-avatar__sticker-shadow" d={geometry.path} />
             <path className="squid-avatar__silhouette" d={geometry.path} fill={normalized.color} />
           </g>
-          {activeStreak === 'cold' && <AvatarStreakEffect type="cold" clipId={clipId} />}
           <AvatarPattern pattern={normalized.pattern} clipId={clipId} contrastColor={normalized.patternColor} />
           <g transform={geometry.transform || undefined}>
             <CharacterDetails character={geometry.detail} accentColor={normalized.accentColor} />

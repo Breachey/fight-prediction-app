@@ -93,6 +93,9 @@ function App() {
   const menuRef = useRef(null);
   const workspaceState = resolveWorkspaceState(location.search);
   const activeWorkspaceView = workspaceState.view;
+  const workspaceFocusKey = !location.state?.stayOnCarousel && String(selectedEvent?.id) === String(selectedEventId)
+    ? location.key
+    : null;
 
   useEffect(() => {
     let isMounted = true;
@@ -409,7 +412,8 @@ function App() {
                 />
               </div>}
               {activeWorkspaceView === 'props' && <div className="section prop-pix-section workspace-view">
-                <PropPix eventId={selectedEventId} userId={user.user_id} userType={user.user_type} />
+                <PropPix key={selectedEventId} eventId={selectedEventId} userId={user.user_id} userType={user.user_type}
+                  focusKey={workspaceFocusKey} />
               </div>}
               {activeWorkspaceView === 'leaderboard' && <div className="section leaderboard-section workspace-view">
                 <Leaderboard
@@ -417,6 +421,7 @@ function App() {
                   currentUser={user.username}
                   currentUserId={user.user_id}
                   refreshToken={leaderboardRefreshToken}
+                  focusKey={workspaceFocusKey}
                   isEventComplete={Boolean(selectedEvent?.is_completed)}
                   showAIUsers={showAIUsers}
                 />
