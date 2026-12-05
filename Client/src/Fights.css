@@ -432,25 +432,25 @@ button.submit-vote-button:focus-visible {
 .fighter-portrait-cue__reaction svg {
   position: absolute;
   opacity: 0;
-  animation: fighter-portrait-reaction 540ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fighter-portrait-reaction 1250ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .fighter-portrait-cue__reaction svg:nth-child(2) {
   --cue-x: -26px;
   --cue-y: -20px;
-  animation-delay: 65ms;
+  animation-delay: 95ms;
 }
 
 .fighter-portrait-cue__reaction svg:nth-child(3) {
   --cue-x: -7px;
   --cue-y: -35px;
-  animation-delay: 110ms;
+  animation-delay: 185ms;
 }
 
 @keyframes fighter-portrait-reaction {
   0% { opacity: 0; transform: scale(0.7); }
-  22% { opacity: 0.95; }
-  56% { opacity: 0.78; }
+  16% { opacity: 0.95; }
+  68% { opacity: 0.86; }
   100% { opacity: 0; transform: translate(var(--cue-x), var(--cue-y)) rotate(var(--cue-turn)) scale(0.86); }
 }
 

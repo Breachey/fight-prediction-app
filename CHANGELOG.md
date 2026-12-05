@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.36.0 - 2026-12-05
+
+### Added
+
+- Filter head-to-head fight picks by agreements, splits, and live splits.
+- Show recurring sparks and snow flurries on hot- and cold-streak player cards. The effects run while the card is in view and keep a static tint with reduced motion.
+
+### Changed
+
+- Redesign Prop Pix with a simpler bet composer, a separate lock-in action, expandable group votes, and clearer results.
+- Align leaderboard ranks and scores so player cards are easier to scan, with more room for names, custom artwork, and badges.
+- Simplify friend comparisons with a head-to-head scoreboard, a clear points lead, and side-by-side picks grouped by card segment.
+- Give fighter portrait reactions more time to register.
+
+### Fixed
+
+- Bring Prop Pix and the leaderboard into view from workspace navigation and keep the event carousel in view when switching events there.
+- Keep leaderboard periods usable during loading or errors and let users retry failed requests.
+
+### Removed
+
+- Remove the legacy flame and frost effects from avatars. Streak badges remain beside player names.
+
 ## 0.35.0 - 2026-12-04
 
 ### Added
