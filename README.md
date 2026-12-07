@@ -1,6 +1,6 @@
-# Fight Picks
+# Fight Pix
 
-Fight Picks is a social UFC prediction app built for fans who want to make picks, follow live results, compete with friends, and track their performance over time. Users can choose winners for upcoming fight cards, compare against community and AI picks, climb leaderboards, unlock player cards, and view personalized stat highlights across a season or all-time.
+Fight Pix is a social UFC prediction app built for fans who want to make pix, follow live results, compete with friends, and track their performance over time. Users can choose winners for upcoming fight cards, compare against community and AI pix, climb leaderboards, unlock player cards, and view personalized stat highlights across a season or all-time.
 
 Created by Brandon Breach and Paul Ruggiero.
 
@@ -10,7 +10,7 @@ For questions, contact [breachey@gmail.com](mailto:breachey@gmail.com).
 
 - Browse UFC events in a season-based event carousel with poster-driven theming.
 - Register and log in with a lightweight phone-number-based account flow.
-- Make fight picks for each card and compare against community voting trends.
+- Save pix for each fight card and compare against community voting trends.
 - Toggle AI users on leaderboards and vote views for comparison.
 - Track event, season, and overall leaderboard performance.
 - Compare an entire event card with one friend, including agreements, disagreements, points, and remaining sweat fights.
@@ -42,11 +42,11 @@ For questions, contact [breachey@gmail.com](mailto:breachey@gmail.com).
 
 ### Event and Fight Experience
 
-The app loads UFC events from Supabase, presents them in a mobile-friendly selector, and displays each fight with supporting details like records, reach, stance, odds, rankings, and nationality. Users can submit picks per fight and revisit completed cards after results are finalized.
+The app loads UFC events from Supabase, presents them in a mobile-friendly selector, and displays each fight with supporting details like records, reach, stance, odds, rankings, and nationality. Users can submit pix per fight and revisit completed cards after results are finalized.
 
 ### Social Competition
 
-Fight Picks emphasizes competition and community. Users can compare an entire event card with one friend, inspect vote breakdowns, see event-specific and long-running leaderboards, and surface rivalry markers like pick twins and biggest nemeses. Friend comparisons keep unearned pick details hidden until the signed-in user has picked that fight or the result is complete.
+Fight Pix emphasizes competition and community. Users can compare an entire event card with one friend, inspect vote breakdowns, see event-specific and long-running leaderboards, and surface rivalry markers like Pix twins and biggest nemeses. Friend comparisons reveal a friend’s pix after the signed-in user saves their own pix for that fight or the result is complete.
 
 ### Profiles, Stats, and Unlocks
 
@@ -173,7 +173,7 @@ Configure these repository Actions secrets before enabling the workflow:
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `AUTOMATION_GMAIL_APP_PASSWORD`
 
-The scheduled job imports a new card only when the normal preview validation passes. For an existing card it preserves every populated odds and fighter-stat value, fills blanks with newly scraped data, and fetches at most two missing Tapology profiles per run. Profile attempts rotate toward never-tried and least-recently-tried fighters, with failed attempts recorded, so one partial or blocked profile cannot keep later fighters from being enriched on subsequent runs. Fights missing from a validated refreshed card, or explicitly marked Canceled/Cancelled, are removed automatically along with their predictions in one database transaction; picks on unchanged matchups remain intact. Opponent changes on an existing fight ID still require admin review when that fight has predictions. The report lists removed fights and prediction counts. Empty or invalid cards remain blocked. Apply migration `20260915143443_reconcile_cancelled_fights.sql` before deploying this automation update. The job also stops touching a card once results exist or its stored start time has passed. Every run remains available in the GitHub Actions log, and `workflow_dispatch` can run a specific event or a dry run manually.
+The scheduled job imports a new card only when the normal preview validation passes. For an existing card it preserves every populated odds and fighter-stat value, fills blanks with newly scraped data, and fetches at most two missing Tapology profiles per run. Profile attempts rotate toward never-tried and least-recently-tried fighters, with failed attempts recorded, so one partial or blocked profile cannot keep later fighters from being enriched on subsequent runs. Fights missing from a validated refreshed card, or explicitly marked Canceled/Cancelled, are removed automatically along with their predictions in one database transaction and preserves pix on unchanged matchups. Opponent changes on an existing fight ID still require admin review when that fight has predictions. The report lists removed fights and prediction counts. Empty or invalid cards remain blocked. Apply migration `20260915143443_reconcile_cancelled_fights.sql` before deploying this automation update. The job also stops touching a card once results exist or its stored start time has passed. Every run remains available in the GitHub Actions log, and `workflow_dispatch` can run a specific event or a dry run manually.
 
 Every workflow run emails `breachey@gmail.com`, including no-op and failed runs. The email reports event-discovery scan totals, events added or updated, poster results, each upcoming fight-card outcome, what was missing before the run, newly filled values broken down by field, newly discovered fighter rows, what remains missing, lineup changes, warnings, blockers, fatal errors, and a link to the complete GitHub Actions log. To create `AUTOMATION_GMAIL_APP_PASSWORD`, enable Google 2-Step Verification and create a dedicated 16-digit [Google App Password](https://support.google.com/mail/answer/185833). Store only that app password as the GitHub repository secret; never store the normal Gmail password. App-password spaces are accepted and removed by the reporting script.
 
@@ -194,7 +194,7 @@ At a glance:
 
 ## Contact
 
-Fight Picks was created by Brandon Breach and Paul Ruggiero.
+Fight Pix was created by Brandon Breach and Paul Ruggiero.
 
 For questions, contact [breachey@gmail.com](mailto:breachey@gmail.com).
 

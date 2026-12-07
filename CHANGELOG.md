@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.37.0 - 2026-12-06
+
+### Added
+
+- Replay completed events fight by fight in Highlights. Reveal each result to see points earned, rank changes, and who took the lead.
+- See the community’s most liked and disliked fighters in Stats and each player’s favorite and disliked fighters on their profile.
+- Record an optional finish method and round in fight admin and show them on completed bouts.
+
+### Changed
+
+- Rename the app to Fight Pix and the prediction tab to Pix. Use pix consistently in player-facing copy and keep existing event links working.
+- Give fight headers clearer card and result labels. Tap the weight class to switch between its playful and official names, with bout length and weight below.
+- Refresh Highlights with a clearer podium and awards. Lead Stats with the best event, a scorecard, and a points chart that opens each event’s Highlights.
+- Put Change player card directly below the equipped card. Open the avatar editor on demand and follow rivalry cards to other player profiles.
+
+### Fixed
+
+- Restore the previous player card when saving fails, refresh the equipped card on return, and recognize cards earned earlier in long pix histories.
+- Show points rank directly, leave gaps for missing group averages, keep event dates on the correct day, and group tied event scores together.
+- Keep fight cards and live updates available while the optional finish fields are missing from the database.
+
+### Removed
+
+- Remove the Share recap button from event Highlights.
+
+### Deployment
+
+- Apply `20261205200907_add_fight_finish_details.sql` before using the admin finish fields. Roll out the Render API before the Vercel client so the replay and fighter preference endpoints are available.
+
 ## 0.36.0 - 2026-12-05
 
 ### Added

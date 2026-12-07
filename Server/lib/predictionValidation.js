@@ -23,7 +23,7 @@ function validatePredictionTarget({ fightRows, fighterId, fightResult = null }) 
     return {
       valid: false,
       status: 409,
-      error: 'Predictions are closed for a cancelled fight',
+      error: 'Pix are closed for a cancelled fight',
     };
   }
 
@@ -31,7 +31,7 @@ function validatePredictionTarget({ fightRows, fighterId, fightResult = null }) 
     return {
       valid: false,
       status: 409,
-      error: 'Predictions are closed for a completed fight',
+      error: 'Pix are closed for a completed fight',
     };
   }
 
@@ -62,7 +62,7 @@ function validatePredictionUndo({ fightRows, fightResult = null }) {
     return {
       valid: false,
       status: 409,
-      error: 'Canceled fight predictions cannot be removed',
+      error: 'Pix for canceled fights cannot be removed',
     };
   }
 
@@ -70,7 +70,7 @@ function validatePredictionUndo({ fightRows, fightResult = null }) {
     return {
       valid: false,
       status: 409,
-      error: 'Completed fight predictions cannot be removed',
+      error: 'Pix for completed fights cannot be removed',
     };
   }
 

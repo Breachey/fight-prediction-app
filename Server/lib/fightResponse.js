@@ -185,6 +185,7 @@ function buildFightResponse({
   const red = transformFighterData(redFighter);
   const blue = transformFighterData(blueFighter);
   const resolvedResult = resolveFightResult(result);
+  const hasWinnerResult = resolvedResult.is_completed && resolvedResult.result_type === 'winner';
   const weightclass = resolveWeightclass(
     weightclassMap,
     redFighter?.FighterWeightClass,
@@ -280,6 +281,8 @@ function buildFightResponse({
     winner: resolvedResult.winner,
     is_completed: resolvedResult.is_completed,
     result_type: resolvedResult.result_type,
+    finish_method: hasWinnerResult ? result?.finish_method ?? null : null,
+    finish_round: hasWinnerResult ? result?.finish_round ?? null : null,
     is_canceled: redFighter?.FightStatus === 'Canceled' || blueFighter?.FightStatus === 'Canceled',
     fight_status: fightStatus,
     card_tier: normalizeCardTier(redFighter?.CardSegment),

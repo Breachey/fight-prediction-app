@@ -1,1199 +1,414 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import { API_URL } from './config';
-import { cachedFetchJson } from './utils/apiCache';
+import FighterReactions from './components/FighterReactions';
 import PlayerCard from './components/PlayerCard';
+import StatsPointsChart from './components/StatsPointsChart';
+import { cachedFetchJson } from './utils/apiCache';
+import { formatSignedStat, formatStat, formatStatsDate, groupEventTiers, normalizeStatsPeriod, sortStatsEvents, statsNumber } from './utils/stats';
+import { buildWorkspaceSearch } from './utils/workspaceState';
 import './HighlightsPage.css';
 
-function MetricValue({ value, decimals = 0, suffix = '' }) {
-  return <>{(Number(value) || 0).toFixed(decimals)}{suffix}</>;
+const NO_EVENTS = [];
+
+function eventHighlightsUrl(eventId) {
+  return { pathname: '/', search: buildWorkspaceSearch(eventId, 'highlights') };
 }
 
-function AccuracySplitPie({ correct = 0, incorrect = 0, accuracy = 0 }) {
-  const safeCorrect = Number(correct) || 0;
-  const safeIncorrect = Number(incorrect) || 0;
-  const total = Math.max(safeCorrect + safeIncorrect, 0);
-  const correctRatio = total > 0 ? safeCorrect / total : 0;
-  const degrees = Math.max(0, Math.min(correctRatio * 360, 360));
-
-  return (
-    <div className="highlights-accuracy-split">
-      <div
-        className="highlights-accuracy-pie"
-        style={{
-          background: `conic-gradient(rgba(43, 49, 178, 0.98) 0deg ${degrees}deg, rgba(233, 23, 13, 0.92) ${degrees}deg 360deg)`
-        }}
-        role="img"
-        aria-label={`Accuracy split: ${safeCorrect} correct and ${safeIncorrect} incorrect picks`}
-      >
-        <div className="highlights-accuracy-pie-inner">
-          <span>{Number(accuracy || 0).toFixed(2)}%</span>
-        </div>
-      </div>
-      <div className="highlights-accuracy-legend">
-        <p><span className="is-correct"></span>{safeCorrect} correct</p>
-        <p><span className="is-incorrect"></span>{safeIncorrect} incorrect</p>
-      </div>
-    </div>
-  );
-}
-
-function PointsTrendChart({ data }) {
-  const [hoveredPoint, setHoveredPoint] = useState(null);
-
-  if (!data || data.length === 0) {
-    return <div className="highlights-chart-empty">No event points yet.</div>;
+function posterUrl(value) {
+  if (!value) return '';
+  if (typeof value === 'object') return posterUrl(value.url || value.src || value.image_url);
+  try {
+    return new URL(String(value).trim(), API_URL || window.location.origin).href;
+  } catch {
+    return String(value).trim();
   }
+}
 
-  const width = 760;
-  const height = 220;
-  const padding = { top: 18, right: 16, bottom: 34, left: 42 };
-  const innerWidth = width - padding.left - padding.right;
-  const innerHeight = height - padding.top - padding.bottom;
-  const allPoints = data.map((item) => Number(item.points) || 0);
-  const avgPoints = data
-    .map((item) => {
-      const numeric = Number(item.avg_points);
-      return Number.isFinite(numeric) ? numeric : null;
-    })
-    .filter((value) => value !== null);
-  const combinedValues = [...allPoints, ...avgPoints];
-  const minPoint = Math.min(...combinedValues, 0);
-  const maxPoint = Math.max(...combinedValues, 1);
-  const yMin = minPoint;
-  const yMax = maxPoint === yMin ? yMin + 1 : maxPoint;
-  const yRange = yMax - yMin;
-
-  const xForIndex = (index) => {
-    if (data.length === 1) return padding.left + innerWidth / 2;
-    return padding.left + (index / (data.length - 1)) * innerWidth;
-  };
-  const yForValue = (value) => padding.top + ((yMax - value) / yRange) * innerHeight;
-
-  const pointObjects = data.map((item, index) => ({
-    ...item,
-    x: xForIndex(index),
-    y: yForValue(Number(item.points) || 0),
-    avgY: Number.isFinite(Number(item.avg_points))
-      ? yForValue(Number(item.avg_points))
-      : null
-  }));
-
-  const linePath = pointObjects
-    .map((point) => `${point.x},${point.y}`)
-    .join(' ');
-  const averagePath = pointObjects
-    .filter((point) => point.avgY !== null)
-    .map((point) => `${point.x},${point.avgY}`)
-    .join(' ');
-  const areaPath = `${padding.left},${padding.top + innerHeight} ${linePath} ${pointObjects[pointObjects.length - 1].x},${padding.top + innerHeight}`;
-  const yTicks = Array.from({ length: 5 }, (_, index) => {
-    const ratio = index / 4;
-    const value = yMax - ratio * yRange;
-    return {
-      y: padding.top + ratio * innerHeight,
-      value: Math.round(value)
-    };
-  });
-  let trendline = null;
-  if (pointObjects && pointObjects.length >= 2) {
-    const n = pointObjects.length;
-    const xs = pointObjects.map((_, index) => index);
-    const ys = pointObjects.map((point) => Number(point.points) || 0);
-    const sumX = xs.reduce((acc, value) => acc + value, 0);
-    const sumY = ys.reduce((acc, value) => acc + value, 0);
-    const sumXY = xs.reduce((acc, x, index) => acc + x * ys[index], 0);
-    const sumXX = xs.reduce((acc, x) => acc + x * x, 0);
-    const denominator = n * sumXX - sumX * sumX;
-    if (denominator !== 0) {
-      const slope = (n * sumXY - sumX * sumY) / denominator;
-      const intercept = (sumY - slope * sumX) / n;
-      const firstX = 0;
-      const lastX = n - 1;
-      const firstY = intercept + slope * firstX;
-      const lastY = intercept + slope * lastX;
-      trendline = {
-        x1: pointObjects[0].x,
-        y1: yForValue(firstY),
-        x2: pointObjects[pointObjects.length - 1].x,
-        y2: yForValue(lastY)
-      };
-    }
-  }
-  const formatChartDate = (value) => {
-    if (!value) return '';
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return '';
-    return parsed.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
-  const clampPercent = (value, min, max) => Math.max(min, Math.min(max, value));
-  const showPointTooltip = (point) => {
-    const leftPct = clampPercent((point.x / width) * 100, 14, 86);
-    const isNearTop = point.y < padding.top + 44;
-    const topPct = isNearTop
-      ? clampPercent((point.y / height) * 100 + 8, 12, 94)
-      : clampPercent((point.y / height) * 100 - 8, 18, 88);
-    setHoveredPoint({
-      ...point,
-      leftPct,
-      topPct,
-      placement: isNearTop ? 'below' : 'above',
-      formattedDate: formatChartDate(point.event_date)
-    });
-  };
-
+function EventPoster({ value, eager = false }) {
+  const src = posterUrl(value);
+  const [failedSrc, setFailedSrc] = useState(null);
   return (
-    <div className="highlights-chart-wrap" onMouseLeave={() => setHoveredPoint(null)}>
-      {hoveredPoint ? (
-        <div
-          className={`highlights-chart-tooltip ${hoveredPoint.placement === 'below' ? 'is-below' : 'is-above'}`}
-          style={{ left: `${hoveredPoint.leftPct}%`, top: `${hoveredPoint.topPct}%` }}
-          role="status"
-          aria-live="polite"
-        >
-          <p className="highlights-chart-tooltip-title">{hoveredPoint.event_name}</p>
-          <p className="highlights-chart-tooltip-meta">
-            {hoveredPoint.formattedDate || 'Date unavailable'}
-          </p>
-          <p className="highlights-chart-tooltip-points">
-            {hoveredPoint.points} pts
-          </p>
-          {Number.isFinite(Number(hoveredPoint.avg_points)) ? (
-            <p className="highlights-chart-tooltip-avg">
-              Avg user: {Number(hoveredPoint.avg_points).toFixed(2)} pts
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="highlights-chart-legend" aria-hidden="true">
-        <span className="highlights-chart-legend-item">
-          <span className="highlights-chart-legend-swatch is-user"></span>
-          You
-        </span>
-        <span className="highlights-chart-legend-item">
-          <span className="highlights-chart-legend-swatch is-average"></span>
-          Avg user
-        </span>
-        <span className="highlights-chart-legend-item">
-          <span className="highlights-chart-legend-swatch is-trend"></span>
-          Trend
-        </span>
-      </div>
-      <svg
-        className="highlights-chart-svg"
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label="Line chart of points per event by date"
-      >
-        <defs>
-          <linearGradient id="highlightsPointsAreaGradient" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.34)" />
-            <stop offset="100%" stopColor="rgba(255,255,255,0.03)" />
-          </linearGradient>
-        </defs>
-
-        {yTicks.map((tick) => (
-          <g key={tick.y}>
-            <line
-              x1={padding.left}
-              y1={tick.y}
-              x2={padding.left + innerWidth}
-              y2={tick.y}
-              className="highlights-chart-grid"
-            />
-            <text
-              x={padding.left - 8}
-              y={tick.y + 4}
-              textAnchor="end"
-              className="highlights-chart-axis-label"
-            >
-              {tick.value}
-            </text>
-          </g>
-        ))}
-
-        <polygon points={areaPath} className="highlights-chart-area" />
-        {averagePath ? <polyline points={averagePath} className="highlights-chart-average-line" /> : null}
-        {trendline ? (
-          <line
-            x1={trendline.x1}
-            y1={trendline.y1}
-            x2={trendline.x2}
-            y2={trendline.y2}
-            className="highlights-chart-trend-line"
-          />
-        ) : null}
-        <polyline points={linePath} className="highlights-chart-line" />
-        {hoveredPoint ? (
-          <line
-            x1={hoveredPoint.x}
-            y1={padding.top}
-            x2={hoveredPoint.x}
-            y2={padding.top + innerHeight}
-            className="highlights-chart-guide-line"
-          />
-        ) : null}
-
-        {pointObjects.map((point, index) => (
-          <g
-            key={`${point.event_id}-${index}`}
-            className="highlights-chart-point"
-            tabIndex={0}
-            onMouseEnter={() => showPointTooltip(point)}
-            onFocus={() => showPointTooltip(point)}
-            onBlur={() => setHoveredPoint((prev) => (prev?.event_id === point.event_id ? null : prev))}
-          >
-            <circle cx={point.x} cy={point.y} r="10" className="highlights-chart-dot-halo" />
-            <circle cx={point.x} cy={point.y} r="4.2" className="highlights-chart-dot" />
-          </g>
-        ))}
-      </svg>
+    <div className="stats-poster" aria-hidden="true">
+      {src && src !== failedSrc
+        ? <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailedSrc(src)} />
+        : <CalendarDays size={28} strokeWidth={1.5} />}
     </div>
   );
 }
 
-function HighlightsPage({ user, defaultYear }) {
-  const params = useParams();
-  const navigate = useNavigate();
-  const currentYear = new Date().getFullYear();
-  const previousYear = currentYear - 1;
-  const defaultPeriodYear = defaultYear || currentYear;
-  const routePeriod = params.period || params.year;
-  const selectedPeriod = useMemo(() => {
-    const raw = (routePeriod || '').toString().trim().toLowerCase();
-    if (raw === 'all-time' || raw === 'alltime' || raw === 'all') {
-      return 'all-time';
-    }
-    const parsed = Number(routePeriod);
-    if (Number.isInteger(parsed) && parsed >= 2000 && parsed <= 2100) {
-      return String(parsed);
-    }
-    return String(defaultPeriodYear);
-  }, [routePeriod, defaultPeriodYear]);
-  const isAllTime = selectedPeriod === 'all-time';
-  const selectedPeriodLabel = isAllTime ? 'All Time' : selectedPeriod;
-  const periodOptions = [
-    { key: String(currentYear), label: String(currentYear) },
-    { key: String(previousYear), label: String(previousYear) },
-    { key: 'all-time', label: 'All Time' }
-  ];
-
-  const [data, setData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [openTooltipId, setOpenTooltipId] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      if (!user?.user_id) {
-        setError('You need to be logged in to view stats.');
-        setIsLoading(false);
-        return;
-      }
-      setIsLoading(true);
-      setError('');
-      try {
-        const endpoint = `${API_URL}/user/${encodeURIComponent(user.user_id)}/highlights/${selectedPeriod}`;
-        const payload = await cachedFetchJson(endpoint, {
-          ttlMs: 300000,
-          cacheKey: `stats:${user.user_id}:${selectedPeriod}:v10`
-        });
-        if (!cancelled) {
-          setData(payload);
-        }
-      } catch {
-        if (!cancelled) {
-          setError('Could not load stats right now.');
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedPeriod, user?.user_id]);
-
-  useEffect(() => {
-    const handlePointerDown = (event) => {
-      if (event.target.closest('.highlights-info-wrap')) {
-        return;
-      }
-      setOpenTooltipId(null);
-    };
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setOpenTooltipId(null);
-      }
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
-
-  const summary = data?.summary;
-  const eventRows = useMemo(() => data?.events || [], [data?.events]);
-  const bestEvent = data?.best_event;
-  const toughestEvent = data?.toughest_event;
-  const fighterInsights = data?.fighter_insights || {};
-  const styleInsights = data?.style_insights || {};
-  const rivalryInsights = data?.rivalry_insights || {};
-  const communityInsights = data?.community_insights || {};
-  const momentum = styleInsights?.momentum || {};
-  const cornerPerformance = styleInsights?.corner_performance || {};
-  const redCorner = cornerPerformance?.red_corner || {};
-  const blueCorner = cornerPerformance?.blue_corner || {};
-  const favoriteCorner = cornerPerformance?.favorite_corner || null;
-  const benchmarkMetrics = data?.benchmarks?.metrics || {};
-  const longestStreakLeaderboard = data?.leaderboards?.longest_win_streak || [];
-
-  const navigateToPeriod = (periodKey) => {
-    if (!periodKey || periodKey === selectedPeriod) return;
-    navigate(`/stats/${periodKey}`);
-  };
-
-  const formatSignedPercent = (value) => {
-    const numeric = Number(value) || 0;
-    const prefix = numeric > 0 ? '+' : '';
-    return `${prefix}${numeric.toFixed(2)}%`;
-  };
-
-  const formatOdds = (value) => {
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return 'N/A';
-    return numeric > 0 ? `+${numeric}` : `${numeric}`;
-  };
-
-  const formatShortDate = (value) => {
-    if (!value) return '';
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return '';
-    return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  };
-
-  const formatEventDate = (value) => {
-    if (!value) return '';
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return '';
-    return parsed.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
-
-  const normalizeImageUrl = useCallback((value) => {
-    const rawValue = value;
-    if (!rawValue) return '';
-
-    // Some rows may store structured JSON instead of plain URL text.
-    if (typeof rawValue === 'object') {
-      const candidate = rawValue.url || rawValue.src || rawValue.image_url || '';
-      if (!candidate) return '';
-      return normalizeImageUrl(candidate);
-    }
-
-    const raw = String(rawValue).trim();
-    if (!raw) return '';
-
-    if (raw.startsWith('data:') || raw.startsWith('blob:')) {
-      return raw;
-    }
-
-    if (raw.startsWith('//')) {
-      const protocol = typeof window !== 'undefined' ? window.location.protocol || 'https:' : 'https:';
-      return `${protocol}${raw}`;
-    }
-
-    try {
-      // Already absolute (http/https/etc).
-      return new URL(raw).toString();
-    } catch {
-      // Relative path; resolve against API origin.
-      try {
-        return new URL(raw, API_URL).toString();
-      } catch {
-        return raw;
-      }
-    }
-  }, []);
-
-  const renderInfoHint = (id, text) => {
-    if (!text) return null;
-    const isOpen = openTooltipId === id;
-    return (
-      <div
-        className={`highlights-info-wrap ${isOpen ? 'is-open' : ''}`}
-        onMouseEnter={() => setOpenTooltipId(id)}
-        onMouseLeave={() => setOpenTooltipId((prev) => (prev === id ? null : prev))}
-      >
-        <button
-          type="button"
-          className="highlights-info-btn"
-          aria-label="Explain this stat"
-          aria-expanded={isOpen ? 'true' : 'false'}
-          onClick={(event) => {
-            event.stopPropagation();
-            setOpenTooltipId((prev) => (prev === id ? null : id));
-          }}
-        >
-          ?
-        </button>
-        <div className="highlights-tooltip" role="tooltip">
-          {text}
-        </div>
+function StatsHeader({ username, period, currentYear }) {
+  const periods = [...new Set([String(currentYear), String(currentYear - 1), period, 'all-time'])];
+  return (
+    <header className="stats-header">
+      <div>
+        <h1 className="app-page-heading">Stats</h1>
+        {username && <p>{username}</p>}
       </div>
-    );
-  };
-
-  const renderPeriodSwitch = (extraClassName = '') => (
-    <div className={`highlights-period-switch ${extraClassName}`.trim()} role="group" aria-label="Stats period">
-      <span className="highlights-period-switch-label">Period</span>
-      {periodOptions.map((option) => (
-        <button
-          key={option.key}
-          type="button"
-          className={`highlights-period-btn ${selectedPeriod === option.key ? 'is-active' : ''}`}
-          onClick={() => navigateToPeriod(option.key)}
-          aria-pressed={selectedPeriod === option.key ? 'true' : 'false'}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-
-  const renderSectionHeader = (kicker, title, blurb) => (
-    <header className="highlights-dashboard-head">
-      <p className="highlights-dashboard-kicker">{kicker}</p>
-      <h2 className="app-content-heading highlights-dashboard-title">{title}</h2>
-      <p className="highlights-dashboard-blurb">{blurb}</p>
+      <nav className="stats-periods" aria-label="Stats period">
+        {periods.map((item) => (
+          <Link key={item} to={`/stats/${item}`} aria-current={period === item ? 'page' : undefined}>
+            {item === 'all-time' ? 'All time' : item}
+          </Link>
+        ))}
+      </nav>
     </header>
   );
+}
 
-  const formatTopPercentile = (metric) => {
-    if (!metric || !metric.total_users) {
-      return null;
-    }
-    if (Number(metric.total_users) <= 1) {
-      return '100';
-    }
-    const rawTopPercent = Number(metric.top_percent);
-    if (!Number.isFinite(rawTopPercent)) {
-      return null;
-    }
-    const percentile = Math.max(0, Math.min(100, 100 - rawTopPercent));
-    return percentile.toFixed(1).replace('.0', '');
-  };
-
-  const renderBenchmarkMeta = (metricKey, { decimals = 0, suffix = '' } = {}) => {
-    const metric = benchmarkMetrics?.[metricKey];
-    if (!metric || !metric.total_users) {
-      return null;
-    }
-
-    const percentile = formatTopPercentile(metric);
-    const average = Number(metric.average || 0).toFixed(decimals);
-    const diff = Number(metric.difference_from_average || 0);
-    const diffPrefix = diff > 0 ? '+' : '';
-    const diffThreshold = decimals > 0 ? 0.1 : 1;
-    const diffText = Math.abs(diff) < diffThreshold
-      ? 'about average'
-      : `${diffPrefix}${diff.toFixed(decimals)}${suffix} vs avg`;
-    const topLine = `Top ${percentile || '0'} percentile`;
-    const avgLine = `${isAllTime ? 'All-time' : 'Season'} avg ${average}${suffix} • ${diffText}`;
-
-    return (
-      <>
-        <p className="highlights-benchmark-line">{topLine}</p>
-        <p className="highlights-benchmark-subline">{avgLine}</p>
-      </>
-    );
-  };
-
-  const renderPointsRankMeta = () => {
-    const metric = benchmarkMetrics?.total_points;
-    if (!metric || !metric.total_users) {
-      return null;
-    }
-    const percentile = formatTopPercentile(metric);
-    const average = Number(metric.average || 0).toFixed(0);
-    const diff = Number(metric.difference_from_average || 0);
-    const diffPrefix = diff > 0 ? '+' : '';
-    const diffText = `${diffPrefix}${diff.toFixed(0)} pts vs avg`;
-    return (
-      <>
-        <p className="highlights-benchmark-line">Top {percentile || '0'} percentile</p>
-        <p className="highlights-benchmark-subline">
-          {isAllTime ? 'All-time' : 'Season'} avg {average} pts • {diffText}
+function BestEvent({ event, average }) {
+  if (!event) return null;
+  const points = statsNumber(event.total_points);
+  const difference = average !== null && points !== null ? points - average : null;
+  return (
+    <section className="stats-best stats-panel" aria-labelledby="stats-best-title">
+      <EventPoster value={event.event_image_url} eager />
+      <div className="stats-best__body">
+        <h2 id="stats-best-title" className="app-subsection-heading">Best event</h2>
+        <div className="stats-best__score">{formatStat(points)} <span>pts</span></div>
+        <p className="stats-best__name">{event.event_name}</p>
+        <p className="stats-muted stats-best__meta">
+          <span>{formatStat(event.correct_predictions)}/{formatStat(event.total_predictions)} correct</span>
+          {difference !== null && <span>{difference === 0 ? 'Matched group average' : `${formatSignedStat(difference)} pts vs group`}</span>}
         </p>
-      </>
-    );
-  };
-
-  const eventsByPoints = useMemo(() => {
-    return [...eventRows].sort((a, b) => {
-      const pointDelta = (Number(b.total_points) || 0) - (Number(a.total_points) || 0);
-      if (pointDelta !== 0) return pointDelta;
-      const accuracyDelta = (Number(b.accuracy) || 0) - (Number(a.accuracy) || 0);
-      if (accuracyDelta !== 0) return accuracyDelta;
-      return (Number(b.correct_predictions) || 0) - (Number(a.correct_predictions) || 0);
-    });
-  }, [eventRows]);
-
-  const eventTiers = useMemo(() => {
-    const tierOrder = ['S', 'A', 'B', 'C', 'D', 'F'];
-    const minPoints = eventsByPoints.length > 0
-      ? Math.min(...eventsByPoints.map((event) => Number(event.total_points) || 0))
-      : 0;
-    const maxPoints = eventsByPoints.length > 0
-      ? Math.max(...eventsByPoints.map((event) => Number(event.total_points) || 0))
-      : 0;
-    const range = Math.max(maxPoints - minPoints, 1);
-    const buckets = {
-      S: [],
-      A: [],
-      B: [],
-      C: [],
-      D: [],
-      F: []
-    };
-
-    const tierForPoints = (points) => {
-      const normalized = (points - minPoints) / range;
-      if (normalized >= 0.88) return 'S';
-      if (normalized >= 0.72) return 'A';
-      if (normalized >= 0.56) return 'B';
-      if (normalized >= 0.4) return 'C';
-      if (normalized >= 0.22) return 'D';
-      return 'F';
-    };
-
-    eventsByPoints.forEach((event, index) => {
-      const points = Number(event.total_points) || 0;
-      buckets[tierForPoints(points)].push({
-        ...event,
-        rank: index + 1,
-        normalizedPosterUrl: normalizeImageUrl(event.event_image_url)
-      });
-    });
-
-    return tierOrder.map((tier) => ({
-      tier,
-      events: buckets[tier]
-    }));
-  }, [eventsByPoints, normalizeImageUrl]);
-
-  const eventRowsByDate = useMemo(() => {
-    return [...eventRows].sort((a, b) => {
-      const aTime = a.event_date ? Date.parse(a.event_date) : Number.NEGATIVE_INFINITY;
-      const bTime = b.event_date ? Date.parse(b.event_date) : Number.NEGATIVE_INFINITY;
-      return aTime - bTime;
-    });
-  }, [eventRows]);
-
-  const pointsTrendData = useMemo(() => {
-    return eventRowsByDate.map((event) => ({
-      event_id: event.event_id,
-      event_name: event.event_name,
-      event_date: event.event_date,
-      points: Number(event.total_points) || 0,
-      avg_points: Number.isFinite(Number(event.average_points_all_users))
-        ? Number(event.average_points_all_users)
-        : null
-    }));
-  }, [eventRowsByDate]);
-
-  const heroStats = [
-    { label: 'Total Guesses', value: summary?.total_predictions, decimals: 0, suffix: '' },
-    { label: 'Correct', value: summary?.correct_predictions, decimals: 0, suffix: '' },
-    { label: 'Events', value: summary?.events_played, decimals: 0, suffix: '' },
-    { label: 'Crowns', value: summary?.event_wins, decimals: 0, suffix: '' },
-    { label: 'Points', value: summary?.total_points, decimals: 0, suffix: '' },
-    { label: 'Avg/Event', value: summary?.average_points_per_event, decimals: 2, suffix: '' }
-  ];
-
-  const renderPageHeader = ({ showSummary = false } = {}) => (
-    <header className="highlights-hero">
-      <div className="highlights-hero-content">
-        <div className="highlights-hero-copy">
-          <p className="highlights-kicker">Your performance</p>
-          <h1 className="app-page-heading highlights-title">Stats</h1>
-          <p className="highlights-subtitle">
-            {user?.username ? `${user.username} · ${selectedPeriodLabel}` : selectedPeriodLabel}
-          </p>
-        </div>
-        {renderPeriodSwitch('highlights-period-switch-hero')}
+        {event.event_id != null && (
+          <Link className="stats-link stats-best__link" to={eventHighlightsUrl(event.event_id)}>
+            Event highlights <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        )}
       </div>
-      {showSummary ? (
-        <dl className="highlights-hero-summary">
-          {heroStats.map((item) => (
-            <div key={item.label} className="highlights-hero-stat">
-              <dt className="highlights-hero-stat-label">{item.label}</dt>
-              <dd className="highlights-hero-stat-value">
-                <MetricValue value={item.value} decimals={item.decimals} suffix={item.suffix} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-    </header>
+    </section>
   );
+}
 
-  const pointRank = benchmarkMetrics?.total_points;
-  const pointRankSuffix = pointRank?.total_users ? `/${pointRank.total_users}` : '';
+function AccuracyBar({ accuracy, label, tone = 'accuracy' }) {
+  const width = Math.min(100, Math.max(0, statsNumber(accuracy) ?? 0));
+  return <div className={`stats-bar stats-bar--${tone}`} role="meter" aria-label={label} aria-valuenow={width} aria-valuemin={0} aria-valuemax={100}>
+    <span style={{ width: `${width}%` }} />
+  </div>;
+}
 
-  const bestEventImageUrl = normalizeImageUrl(bestEvent?.event_image_url);
-  const toughestEventImageUrl = normalizeImageUrl(toughestEvent?.event_image_url);
+function Scorecard({ summary, benchmarks }) {
+  const pointsRank = benchmarks?.total_points;
+  const accuracyBenchmark = statsNumber(benchmarks?.accuracy?.average);
+  const accuracyDelta = statsNumber(benchmarks?.accuracy?.difference_from_average);
+  const averagePoints = statsNumber(pointsRank?.average);
+  const pointsDelta = statsNumber(pointsRank?.difference_from_average);
+  const rank = statsNumber(pointsRank?.rank);
+  const total = statsNumber(pointsRank?.total_users);
+  const metrics = [
+    ['Total points', formatStat(summary.total_points)],
+    ['Points rank', rank > 0 && total > 0 ? `#${rank} of ${total}` : '—'],
+    ['Events played', formatStat(summary.events_played)],
+    ['Crowns', formatStat(summary.event_wins)],
+    ['Avg points / event', formatStat(summary.average_points_per_event)],
+    ['Longest win streak', formatStat(summary.longest_win_streak)],
+  ];
+  return (
+    <section className="stats-scorecard stats-panel" aria-labelledby="stats-scorecard-title">
+      <h2 id="stats-scorecard-title" className="app-subsection-heading">Scorecard</h2>
+      <div className="stats-scorecard__accuracy">
+        <div className="stats-scorecard__accuracy-line">
+          <strong>{formatStat(summary.accuracy)}%</strong>
+          <span>Pix accuracy</span>
+        </div>
+        <AccuracyBar accuracy={summary.accuracy} label="Pix accuracy" />
+        <p className="stats-muted">{formatStat(summary.correct_predictions)} of {formatStat(summary.total_predictions)} correct · {formatStat(summary.incorrect_predictions)} missed</p>
+        {accuracyBenchmark !== null && (
+          <p className="stats-muted">
+            Group avg {formatStat(accuracyBenchmark)}%
+            {accuracyDelta !== null && accuracyDelta !== 0 && ` · ${formatSignedStat(accuracyDelta)} percentage points`}
+          </p>
+        )}
+      </div>
+      <dl className="stats-scorecard__grid">
+        {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+      {averagePoints !== null && <p className="stats-scorecard__benchmark">
+        Group avg {formatStat(averagePoints)} total pts
+        {pointsDelta !== null && pointsDelta !== 0 && ` · ${formatSignedStat(pointsDelta)} pts`}
+      </p>}
+    </section>
+  );
+}
 
-  const firstTrendDate = pointsTrendData.length > 0
-    ? formatShortDate(pointsTrendData[0].event_date)
-    : '';
-  const lastTrendDate = pointsTrendData.length > 0
-    ? formatShortDate(pointsTrendData[pointsTrendData.length - 1].event_date)
-    : '';
-
-  if (isLoading) {
-    return (
-      <div className="highlights-page">
-        <div className="highlights-shell highlights-loading">
-          <div className="highlights-skeleton-block"></div>
-          <div className="highlights-skeleton-grid">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="highlights-skeleton-card"></div>
+function PointsByEvent({ events, bestEvent, toughestEvent }) {
+  const tiers = useMemo(() => groupEventTiers(events), [events]);
+  const showToughest = toughestEvent && events.length > 1 && String(bestEvent?.event_id) !== String(toughestEvent.event_id);
+  return (
+    <section className="stats-section" aria-labelledby="stats-points-title">
+      <h2 id="stats-points-title" className="app-content-heading">Points by event</h2>
+      <StatsPointsChart events={events} bestEventId={bestEvent?.event_id} />
+      {showToughest && (
+        <div className="stats-event-detail stats-panel">
+          <span className="stats-muted">Toughest event</span>
+          <div><strong>{toughestEvent.event_name}</strong>
+            <p className="stats-muted">{formatStat(toughestEvent.accuracy)}% accuracy · {formatStat(toughestEvent.total_points)} pts</p>
+          </div>
+          {toughestEvent.event_id != null && <Link className="stats-link" to={eventHighlightsUrl(toughestEvent.event_id)}>Event highlights</Link>}
+        </div>
+      )}
+      {tiers.length > 0 && (
+        <details className="stats-disclosure stats-panel">
+          <summary>
+            <span>Event tier list by points</span>
+            <span className="stats-disclosure__count">{events.length} {events.length === 1 ? 'event' : 'events'}</span>
+            <ChevronDown size={17} aria-hidden="true" />
+          </summary>
+          <div className="stats-tiers">
+            <p className="stats-muted">Tiers are relative to your event scores in this period.</p>
+            {tiers.map(({ tier, events: entries }) => (
+              <div className="stats-tier" key={tier}>
+                <h3 className={tier === 'S' ? 'is-top' : ''}>{tier === 'Tied' ? tier : `${tier} tier`}</h3>
+                <ul>
+                  {entries.map((event) => (
+                    <li key={event.event_id}>
+                      <Link className="stats-tier__event" to={eventHighlightsUrl(event.event_id)}>
+                        <EventPoster value={event.event_image_url} />
+                        <span>
+                          <strong>{event.event_name}</strong>
+                          <span className="stats-muted">{formatStatsDate(event.event_date)}</span>
+                        </span>
+                        <b>{formatStat(event.total_points)} pts</b>
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
           </div>
-        </div>
-      </div>
-    );
-  }
+        </details>
+      )}
+    </section>
+  );
+}
 
-  if (error) {
-    return (
-      <div className="highlights-page">
-        <div className="highlights-shell">
-          {renderPageHeader()}
-          <section className="highlights-state-panel">
-            <div className="highlights-error">{error}</div>
-          </section>
-        </div>
-      </div>
-    );
-  }
-
-  if (!summary || summary.total_predictions === 0) {
-    return (
-      <div className="highlights-page">
-        <div className="highlights-shell">
-          {renderPageHeader()}
-          <section className="highlights-state-panel">
-            <p className="highlights-subtitle">No completed picks found for this time range yet.</p>
-          </section>
-        </div>
-      </div>
-    );
-  }
-
+function Insight({ label, value, children }) {
   return (
-    <div className="highlights-page">
-      <div className="highlights-shell">
-        {renderPageHeader({ showSummary: true })}
-
-        <section className="highlights-dashboard-section highlights-core-section">
-          {renderSectionHeader(
-            'Performance',
-            'Core Stats',
-            `${Number(summary.correct_predictions || 0)} correct picks at ${Number(summary.accuracy || 0).toFixed(2)}% accuracy ${isAllTime ? 'all time.' : `in ${selectedPeriod}.`}`
-          )}
-          <div className="highlights-section">
-            <div className="highlights-core-layout">
-              <article
-                className="highlights-stat-card highlights-core-card highlights-core-card-accuracy highlights-animated-card"
-                style={{ '--stagger-index': 0 }}
-              >
-                {renderInfoHint('core-accuracy', 'Correct picks divided by total guesses for this period.')}
-                <p className="highlights-stat-label">Pick Accuracy</p>
-                <AccuracySplitPie
-                  correct={summary.correct_predictions}
-                  incorrect={summary.incorrect_predictions}
-                  accuracy={summary.accuracy}
-                />
-                {renderBenchmarkMeta('accuracy', { decimals: 2, suffix: '%' })}
-              </article>
-
-              <div className="highlights-core-stack">
-                <article
-                  className="highlights-stat-card highlights-core-card highlights-core-card-compact highlights-animated-card"
-                  style={{ '--stagger-index': 1 }}
-                >
-                  {renderInfoHint('core-streak', 'Most consecutive correct picks in your timeline.')}
-                  <p className="highlights-stat-label">Longest Win Streak</p>
-                  <p className="highlights-stat-value">
-                    <MetricValue value={summary?.longest_win_streak} decimals={0} />
-                  </p>
-                </article>
-
-                <article
-                  className="highlights-stat-card highlights-core-card highlights-core-card-compact highlights-animated-card"
-                  style={{ '--stagger-index': 2 }}
-                >
-                  {renderInfoHint('core-rank', 'Your rank by total points among active human users in this period.')}
-                  <p className="highlights-stat-label">Points Rank</p>
-                  <p className="highlights-stat-value">
-                    <MetricValue value={pointRank?.rank || 0} decimals={0} suffix={pointRankSuffix} />
-                  </p>
-                  {renderPointsRankMeta()}
-                </article>
-              </div>
-            </div>
-            <div className="highlights-streak-board highlights-animated-card" style={{ '--stagger-index': 4 }}>
-              <div className="highlights-streak-board-head">
-                <h3 className="app-subsection-heading">Longest Win Streak Leaderboard</h3>
-                <p>{selectedPeriodLabel}</p>
-              </div>
-              <div className="highlights-streak-board-scroll">
-                {longestStreakLeaderboard.length > 0 ? (
-                  longestStreakLeaderboard.map((entry) => {
-                    const isCurrentUser = String(entry.user_id) === String(user?.user_id);
-                    return (
-                      <div
-                        key={`${entry.user_id}-${entry.rank}`}
-                        className={`highlights-streak-row ${isCurrentUser ? 'is-current-user' : ''}`}
-                      >
-                        <span className="highlights-streak-rank">#{entry.rank}</span>
-                        <span className="highlights-streak-name">{entry.username}</span>
-                        <span className="highlights-streak-count">{entry.longest_win_streak}</span>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="highlights-streak-empty">No streak leaderboard data yet.</p>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="highlights-dashboard-section highlights-events-section">
-          {renderSectionHeader(
-            'Events',
-            'Event Breakdown',
-            bestEvent && toughestEvent
-              ? `Best event: ${bestEvent.event_name}. Toughest event: ${toughestEvent.event_name}.`
-              : 'Event-by-event scoring and trendline over time.'
-          )}
-          <div className="highlights-spotlights">
-            <article className="highlights-panel highlights-event-spotlight highlights-animated-card" style={{ '--stagger-index': 0 }}>
-              {renderInfoHint('events-best', 'Your single highest-point event this period, with tiebreakers by accuracy and correct picks.')}
-              <div className="highlights-event-spotlight-media">
-                {bestEventImageUrl ? (
-                  <img
-                    src={bestEventImageUrl}
-                    alt={bestEvent.event_name || 'Best event'}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(event) => {
-                      event.currentTarget.style.display = 'none';
-                      const fallbackNode = event.currentTarget.nextElementSibling;
-                      if (fallbackNode) {
-                        fallbackNode.style.display = 'flex';
-                      }
-                    }}
-                  />
-                ) : null}
-                <div className={`highlights-event-spotlight-fallback ${bestEventImageUrl ? 'is-hidden' : ''}`}>
-                  {bestEvent?.event_name || 'Best Event'}
-                </div>
-              </div>
-              <div className="highlights-event-spotlight-copy">
-                <p className="highlights-panel-kicker">Best Event</p>
-                <h3>{bestEvent?.event_name || 'N/A'}</h3>
-                <p className="highlights-panel-meta">
-                  {bestEvent ? `${bestEvent.total_points} pts • ${bestEvent.accuracy}% accuracy` : 'No data'}
-                </p>
-                {bestEvent?.event_date ? (
-                  <p className="highlights-panel-date">{formatEventDate(bestEvent.event_date)}</p>
-                ) : null}
-              </div>
-            </article>
-            <article className="highlights-panel highlights-event-spotlight highlights-animated-card" style={{ '--stagger-index': 1 }}>
-              {renderInfoHint('events-toughest', 'Your lowest-accuracy event this period, with low points as a secondary tiebreaker.')}
-              <div className="highlights-event-spotlight-media">
-                {toughestEventImageUrl ? (
-                  <img
-                    src={toughestEventImageUrl}
-                    alt={toughestEvent.event_name || 'Toughest event'}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(event) => {
-                      event.currentTarget.style.display = 'none';
-                      const fallbackNode = event.currentTarget.nextElementSibling;
-                      if (fallbackNode) {
-                        fallbackNode.style.display = 'flex';
-                      }
-                    }}
-                  />
-                ) : null}
-                <div className={`highlights-event-spotlight-fallback ${toughestEventImageUrl ? 'is-hidden' : ''}`}>
-                  {toughestEvent?.event_name || 'Toughest Event'}
-                </div>
-              </div>
-              <div className="highlights-event-spotlight-copy">
-                <p className="highlights-panel-kicker">Toughest Event</p>
-                <h3>{toughestEvent?.event_name || 'N/A'}</h3>
-                <p className="highlights-panel-meta">
-                  {toughestEvent ? `${toughestEvent.total_points} pts • ${toughestEvent.accuracy}% accuracy` : 'No data'}
-                </p>
-                {toughestEvent?.event_date ? (
-                  <p className="highlights-panel-date">{formatEventDate(toughestEvent.event_date)}</p>
-                ) : null}
-              </div>
-            </article>
-          </div>
-
-          <div className="highlights-top-events">
-            <h2 className="app-content-heading">Points Per Event</h2>
-            <PointsTrendChart data={pointsTrendData} />
-            <p className="highlights-chart-meta">
-              {firstTrendDate && lastTrendDate
-                ? `${firstTrendDate} to ${lastTrendDate}`
-                : 'Ordered by event date'}
-            </p>
-            <h3 className="app-subsection-heading highlights-subsection-title">Event Tier List By Points</h3>
-            <div className="highlights-tier-list">
-              {eventTiers.map((tierRow, rowIndex) => (
-                <div key={tierRow.tier} className={`highlights-tier-row is-${tierRow.tier.toLowerCase()}`}>
-                  <div className="highlights-tier-label" aria-hidden="true">
-                    {tierRow.tier}
-                  </div>
-                  <div className="highlights-tier-content">
-                    {tierRow.events.length > 0 ? (
-                      tierRow.events.map((event, idx) => (
-                        <article
-                          key={`${tierRow.tier}-${event.event_id}-${idx}`}
-                          className="highlights-event-poster highlights-tier-poster highlights-animated-card"
-                          style={{ '--stagger-index': rowIndex + idx + 2 }}
-                          title={`${event.event_name} • ${event.total_points} pts`}
-                        >
-                          <div className="highlights-event-poster-media">
-                            {event.normalizedPosterUrl ? (
-                              <img
-                                src={event.normalizedPosterUrl}
-                                alt={event.event_name}
-                                loading="lazy"
-                                decoding="async"
-                                onError={(event) => {
-                                  event.currentTarget.style.display = 'none';
-                                  const fallbackNode = event.currentTarget.nextElementSibling;
-                                  if (fallbackNode) {
-                                    fallbackNode.style.display = 'flex';
-                                  }
-                                }}
-                              />
-                            ) : null}
-                            <div className={`highlights-event-poster-fallback ${event.normalizedPosterUrl ? 'is-hidden' : ''}`}>
-                              {event.event_name}
-                            </div>
-                            <div className="highlights-event-poster-overlay">
-                              <span className="highlights-event-rank">#{event.rank}</span>
-                              <span className="highlights-event-score">{event.total_points} pts</span>
-                            </div>
-                          </div>
-                          <div className="highlights-event-copy">
-                            <p className="highlights-event-name">{event.event_name}</p>
-                            <p className="highlights-event-date">{formatEventDate(event.event_date) || 'Date unavailable'}</p>
-                          </div>
-                        </article>
-                      ))
-                    ) : (
-                      <p className="highlights-tier-empty">No events landed in this tier.</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="highlights-dashboard-section highlights-fighter-section">
-          {renderSectionHeader(
-            'Fighters',
-            'Fighter Breakdown',
-            fighterInsights?.most_trusted_fighter?.fighter_name
-              ? `Most trusted: ${fighterInsights.most_trusted_fighter.fighter_name}. Biggest points earner: ${fighterInsights?.most_profitable_fighter?.fighter_name || 'N/A'}.`
-              : 'Who you trusted most and who returned the most points.'
-          )}
-          <div className="highlights-section">
-            <div className="highlights-insight-grid">
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 0 }}>
-                {renderInfoHint('fighter-trusted', 'The fighter you picked most often this period.')}
-                <p className="highlights-panel-kicker">Most Trusted Fighter</p>
-                <h3>{fighterInsights?.most_trusted_fighter?.fighter_name || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {fighterInsights?.most_trusted_fighter
-                    ? `${fighterInsights.most_trusted_fighter.picks} picks • ${fighterInsights.most_trusted_fighter.correct_picks} correct`
-                    : 'Make picks to unlock this stat.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 1 }}>
-                {renderInfoHint('fighter-profitable', 'The fighter whose correct picks earned you the most total points.')}
-                <p className="highlights-panel-kicker">Most Profitable Fighter</p>
-                <h3>{fighterInsights?.most_profitable_fighter?.fighter_name || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {fighterInsights?.most_profitable_fighter
-                    ? `${fighterInsights.most_profitable_fighter.points_from_wins} pts from wins`
-                    : 'No profitable picks found yet.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 2 }}>
-                {renderInfoHint('fighter-underdog', 'Your highest positive betting-odds winner among correct picks.')}
-                <p className="highlights-panel-kicker">Biggest Underdog Hit</p>
-                <h3>{fighterInsights?.biggest_underdog_hit?.fighter_name || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {fighterInsights?.biggest_underdog_hit
-                    ? `${formatOdds(fighterInsights.biggest_underdog_hit.odds)} odds • ${fighterInsights.biggest_underdog_hit.points} pts`
-                    : 'No underdog wins logged this period.'}
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <section className="highlights-dashboard-section highlights-style-section">
-          {renderSectionHeader(
-            'Style',
-            'Style Breakdown',
-            `Momentum shift this ${isAllTime ? 'all-time' : selectedPeriod} view: ${formatSignedPercent(momentum?.delta)}.`
-          )}
-          <div className="highlights-section">
-            <div className="highlights-insight-grid">
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 0 }}>
-                {renderInfoHint('style-tier', 'Your highest accuracy split by card segment (Main Card, Prelims, Early Prelims).')}
-                <p className="highlights-panel-kicker">Best Card Tier</p>
-                <h3>{styleInsights?.best_card_tier?.card_tier || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {styleInsights?.best_card_tier
-                    ? `${styleInsights.best_card_tier.accuracy}% accuracy`
-                    : 'Insufficient fight data.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 1 }}>
-                {renderInfoHint('style-weight', 'Your highest accuracy split by weight class for period fights.')}
-                <p className="highlights-panel-kicker">Best Weight Class</p>
-                <h3>{styleInsights?.best_weightclass?.weightclass || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {styleInsights?.best_weightclass
-                    ? `${styleInsights.best_weightclass.accuracy}% accuracy`
-                    : 'Insufficient fight data.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 2 }}>
-                {renderInfoHint('style-momentum', 'Second-half accuracy minus first-half accuracy. Positive means you improved over time.')}
-                <p className="highlights-panel-kicker">Momentum Shift</p>
-                <h3>{formatSignedPercent(momentum?.delta)}</h3>
-                <p className="highlights-panel-meta">
-                  {`${Number(momentum?.first_half_accuracy || 0).toFixed(2)}% → ${Number(momentum?.second_half_accuracy || 0).toFixed(2)}%`}
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <section className="highlights-dashboard-section highlights-corner-breakdown-section">
-          {renderSectionHeader(
-            'Corners',
-            'Corner Breakdown',
-            favoriteCorner?.corner
-              ? `You leaned ${favoriteCorner.corner} corner most in this view.`
-              : 'How your accuracy changes by corner picked.'
-          )}
-          <div className="highlights-section highlights-corner-section">
-            <div className="highlights-insight-grid">
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 0 }}>
-                {renderInfoHint('style-red-corner', 'Accuracy on fights where your pick came from the red corner.')}
-                <p className="highlights-panel-kicker">Red Corner Accuracy</p>
-                <h3>{`${Number(redCorner?.accuracy || 0).toFixed(2)}%`}</h3>
-                <p className="highlights-panel-meta">
-                  {`${Number(redCorner?.correct_picks || 0)}/${Number(redCorner?.total_picks || 0)} correct`}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 1 }}>
-                {renderInfoHint('style-blue-corner', 'Accuracy on fights where your pick came from the blue corner.')}
-                <p className="highlights-panel-kicker">Blue Corner Accuracy</p>
-                <h3>{`${Number(blueCorner?.accuracy || 0).toFixed(2)}%`}</h3>
-                <p className="highlights-panel-meta">
-                  {`${Number(blueCorner?.correct_picks || 0)}/${Number(blueCorner?.total_picks || 0)} correct`}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 2 }}>
-                {renderInfoHint('style-favorite-corner', 'The corner you picked most often, with pick share among known-corner picks.')}
-                <p className="highlights-panel-kicker">Favorite Corner</p>
-                <h3>{favoriteCorner?.corner || 'No lean yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {favoriteCorner
-                    ? `${favoriteCorner.total_picks} picks • ${Number(favoriteCorner.pick_share || 0).toFixed(2)}% share • ${Number(favoriteCorner.accuracy || 0).toFixed(2)}% accuracy`
-                    : 'Need more mapped picks.'}
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <section className="highlights-dashboard-section highlights-rivalries-section">
-          {renderSectionHeader(
-            'Rivalries',
-            'User Matchups',
-            rivalryInsights?.biggest_nemesis?.username
-              ? `${rivalryInsights.biggest_nemesis.username} was your biggest nemesis in shared picks.`
-              : 'Overlap with other users and where they got the edge.'
-          )}
-          <div className="highlights-section">
-            <div className="highlights-insight-grid">
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 0 }}>
-                {renderInfoHint('rival-nemesis', 'User with the strongest confidence-weighted edge in decisive shared fights.')}
-                <p className="highlights-panel-kicker">Biggest Nemesis</p>
-                {rivalryInsights?.biggest_nemesis ? (
-                  <>
-                    <h3 className="sr-only">{rivalryInsights.biggest_nemesis.username}</h3>
-                    <div className="highlights-rival-player">
-                      <PlayerCard
-                        username={rivalryInsights.biggest_nemesis.username}
-                        playercard={rivalryInsights.biggest_nemesis.playercard}
-                        avatarConfig={rivalryInsights.biggest_nemesis.avatar_config}
-                        reaction="nemesis"
-                        size="small"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <h3>No nemesis yet</h3>
-                )}
-                <p className="highlights-panel-meta">
-                  {rivalryInsights?.biggest_nemesis
-                    ? `${rivalryInsights.biggest_nemesis.times_they_were_right_you_wrong} swing fights • +${rivalryInsights.biggest_nemesis.nemesis_edge || 0} edge`
-                    : 'Need more shared fights for rivalry stats.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 1 }}>
-                {renderInfoHint('rival-h2h', 'Net edge = (you right / them wrong) minus (them right / you wrong) on shared fights.')}
-                <p className="highlights-panel-kicker">Head-to-Head Edge</p>
-                <h3>{rivalryInsights?.head_to_head?.username || 'No matchup yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {rivalryInsights?.head_to_head
-                    ? `${rivalryInsights.head_to_head.net_edge > 0 ? '+' : ''}${rivalryInsights.head_to_head.net_edge} net edge`
-                    : 'Not enough overlap yet.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 2 }}>
-                {renderInfoHint('rival-twin', 'User with the highest confidence-weighted pick overlap across a qualifying shared-pick sample.')}
-                <p className="highlights-panel-kicker">Pick Twin</p>
-                {rivalryInsights?.pick_twin ? (
-                  <>
-                    <h3 className="sr-only">{rivalryInsights.pick_twin.username}</h3>
-                    <div className="highlights-rival-player">
-                      <PlayerCard
-                        username={rivalryInsights.pick_twin.username}
-                        playercard={rivalryInsights.pick_twin.playercard}
-                        avatarConfig={rivalryInsights.pick_twin.avatar_config}
-                        reaction="twin"
-                        size="small"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <h3>No twin yet</h3>
-                )}
-                <p className="highlights-panel-meta">
-                  {rivalryInsights?.pick_twin
-                    ? `${rivalryInsights.pick_twin.overlap_pct}% overlap • ${rivalryInsights.pick_twin.shared_fights || 0} shared picks`
-                    : 'Need more qualifying shared picks to detect twin.'}
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <section className="highlights-dashboard-section highlights-community-section">
-          {renderSectionHeader(
-            'Community',
-            'Community Highlights',
-            communityInsights?.most_voted_fighter?.fighter_name
-              ? `${communityInsights.most_voted_fighter.fighter_name} was the most-voted community fighter.`
-              : 'How the whole community voted, won, and missed.'
-          )}
-          <div className="highlights-section">
-            <div className="highlights-insight-grid">
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 0 }}>
-                {renderInfoHint('community-most-voted', 'Fighter selected the most by active human users in this period.')}
-                <p className="highlights-panel-kicker">Most Voted Fighter</p>
-                <h3>{communityInsights?.most_voted_fighter?.fighter_name || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {communityInsights?.most_voted_fighter
-                    ? `${communityInsights.most_voted_fighter.total_votes} picks • ${Number(communityInsights.most_voted_fighter.pick_share || 0).toFixed(2)}% share`
-                    : 'No community picks available yet.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 1 }}>
-                {renderInfoHint('community-cash-cow', 'Fighter whose successful picks produced the most total points for all active human users combined.')}
-                <p className="highlights-panel-kicker">Community Cash Cow</p>
-                <h3>{communityInsights?.community_cash_cow_fighter?.fighter_name || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {communityInsights?.community_cash_cow_fighter
-                    ? `${communityInsights.community_cash_cow_fighter.points_won} pts won • ${communityInsights.community_cash_cow_fighter.correct_picks}/${communityInsights.community_cash_cow_fighter.total_votes} correct`
-                    : 'No community points data available yet.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 2 }}>
-                {renderInfoHint('community-faded', 'Fighter the community missed on the most (minimum-sample weighting applied).')}
-                <p className="highlights-panel-kicker">Most Faded Fighter</p>
-                <h3>{communityInsights?.most_faded_fighter?.fighter_name || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {communityInsights?.most_faded_fighter
-                    ? `${communityInsights.most_faded_fighter.incorrect_picks} misses • ${Number(communityInsights.most_faded_fighter.fade_rate || 0).toFixed(2)}% wrong`
-                    : 'No fade trend available yet.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 3 }}>
-                {renderInfoHint('community-corner', 'Which corner the community picked most, plus how often that corner’s picks were right.')}
-                <p className="highlights-panel-kicker">Crowd Favorite Corner</p>
-                <h3>{communityInsights?.crowd_favorite_corner?.corner || 'No lean yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {communityInsights?.crowd_favorite_corner
-                    ? `${communityInsights.crowd_favorite_corner.total_votes} picks • ${Number(communityInsights.crowd_favorite_corner.pick_share || 0).toFixed(2)}% share • ${Number(communityInsights.crowd_favorite_corner.accuracy || 0).toFixed(2)}% accuracy`
-                    : 'No corner split available yet.'}
-                </p>
-              </article>
-              <article className="highlights-insight-card highlights-animated-card" style={{ '--stagger-index': 4 }}>
-                {renderInfoHint('community-whiff', 'Single fight where the largest number of users were wrong in this period.')}
-                <p className="highlights-panel-kicker">Biggest Community Whiff</p>
-                <h3>{communityInsights?.biggest_whiff_fight?.fight_label || 'No data yet'}</h3>
-                <p className="highlights-panel-meta">
-                  {communityInsights?.biggest_whiff_fight
-                    ? `${communityInsights.biggest_whiff_fight.wrong_picks}/${communityInsights.biggest_whiff_fight.total_predictions} wrong • ${Number(communityInsights.biggest_whiff_fight.wrong_rate || 0).toFixed(2)}% • ${communityInsights.biggest_whiff_fight.event_name || 'Unknown event'}`
-                    : 'No whiff trend available yet.'}
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
-      </div>
+    <div className="stats-insight">
+      <dt>{label}</dt>
+      <dd>{value || '—'}</dd>
+      {children && <dd className="stats-muted">{children}</dd>}
     </div>
   );
 }
 
-export default HighlightsPage;
+function FighterBreakdown({ insights = {} }) {
+  const trusted = insights.most_trusted_fighter;
+  const profitable = insights.most_profitable_fighter;
+  const underdog = insights.biggest_underdog_hit;
+  return (
+    <section className="stats-section" aria-labelledby="stats-fighter-title">
+      <h2 id="stats-fighter-title" className="app-content-heading">Fighter breakdown</h2>
+      <dl className="stats-insight-list stats-panel">
+        <Insight label="Most trusted fighter" value={trusted?.fighter_name}>{trusted && `${formatStat(trusted.correct_picks)} of ${formatStat(trusted.picks)} pix correct`}</Insight>
+        <Insight label="Most profitable fighter" value={profitable?.fighter_name}>{profitable && `${formatStat(profitable.points_from_wins)} pts from correct pix`}</Insight>
+        <Insight label="Biggest underdog hit" value={underdog?.fighter_name}>
+          {underdog && <>{statsNumber(underdog.odds) !== null && `${formatSignedStat(underdog.odds)} odds · `}{formatStat(underdog.points)} pts
+            {underdog.event_id != null && <> · <Link className="stats-inline-link" to={eventHighlightsUrl(underdog.event_id)}>Event highlights</Link></>}</>}
+        </Insight>
+      </dl>
+    </section>
+  );
+}
+
+function CornerScore({ side, result }) {
+  const hasPicks = statsNumber(result?.total_picks) > 0;
+  return (
+    <div className={`stats-corner stats-corner--${side}`}>
+      <h3 className="app-subsection-heading">{side === 'red' ? 'Red corner' : 'Blue corner'}</h3>
+      <strong>{hasPicks ? `${formatStat(result.accuracy)}%` : '—'}</strong>
+      {hasPicks && <AccuracyBar accuracy={result.accuracy} label={`${side === 'red' ? 'Red' : 'Blue'} corner accuracy`} tone={side} />}
+      <p className="stats-muted">{hasPicks ? `${formatStat(result.correct_picks)} of ${formatStat(result.total_picks)} correct` : 'No pix yet'}</p>
+    </div>
+  );
+}
+
+function PickingStyle({ insights = {}, totalPredictions }) {
+  const { best_card_tier: tier, best_weightclass: weight, momentum, corner_performance: corners } = insights;
+  const favorite = corners?.favorite_corner;
+  const hasMomentum = momentum && Number(momentum.total_predictions ?? totalPredictions) > 1;
+  return (
+    <section className="stats-section" aria-labelledby="stats-style-title">
+      <h2 id="stats-style-title" className="app-content-heading">Pix style</h2>
+      <div className="stats-corners stats-panel">
+        <div className="stats-corners__grid">
+          <CornerScore side="red" result={corners?.red_corner} />
+          <CornerScore side="blue" result={corners?.blue_corner} />
+        </div>
+        {favorite && <p className="stats-muted stats-corners__lean">
+          Most chosen · {favorite.corner} corner · {formatStat(favorite.pick_share)}% of known-corner pix
+        </p>}
+      </div>
+      <dl className="stats-insight-list stats-panel">
+        <Insight label="Best card segment" value={tier?.card_tier}>{tier && `${formatStat(tier.accuracy)}% accuracy`}</Insight>
+        <Insight label="Best weight class" value={weight?.weightclass}>{weight && `${formatStat(weight.accuracy)}% accuracy`}</Insight>
+        <Insight label="Momentum shift" value={hasMomentum ? `${formatSignedStat(momentum.delta)} percentage points` : null}>
+          {hasMomentum ? `${formatStat(momentum.first_half_accuracy)}% in first half · ${formatStat(momentum.second_half_accuracy)}% in second half` : 'Needs at least two settled pix'}
+        </Insight>
+      </dl>
+    </section>
+  );
+}
+
+function RivalName({ rival, reaction }) {
+  if (!rival) return null;
+  const card = <PlayerCard username={rival.username} playercard={rival.playercard} avatarConfig={rival.avatar_config} size="small" reaction={reaction}>
+    {rival.user_id != null && <ChevronRight size={16} aria-hidden="true" />}
+  </PlayerCard>;
+  return rival.user_id == null ? card : <Link className="stats-rival-link" to={`/profile/${encodeURIComponent(rival.user_id)}`}>{card}</Link>;
+}
+
+function Rivalries({ insights = {} }) {
+  const nemesis = insights.biggest_nemesis;
+  const headToHead = insights.head_to_head;
+  const twin = insights.pick_twin;
+  return (
+    <section className="stats-section" aria-labelledby="stats-rivals-title">
+      <h2 id="stats-rivals-title" className="app-content-heading">Rivalries</h2>
+      <dl className="stats-insight-list stats-panel">
+        <Insight label="Biggest nemesis" value={nemesis && <RivalName rival={nemesis} reaction="nemesis" />}>
+          {nemesis ? `${formatStat(nemesis.times_they_were_right_you_wrong)} swing fights · ${formatSignedStat(nemesis.nemesis_edge)} edge` : 'Needs more shared fights'}
+        </Insight>
+        <Insight label="Pix twin" value={twin && <RivalName rival={twin} reaction="twin" />}>
+          {twin ? `${formatStat(twin.overlap_pct)}% overlap · ${formatStat(twin.shared_fights)} shared pix` : 'Needs more shared pix'}
+        </Insight>
+        <Insight label="Head-to-head edge" value={headToHead?.username}>
+          {headToHead && `${formatSignedStat(headToHead.net_edge)} net correct pix in fights where you disagreed`}
+        </Insight>
+      </dl>
+    </section>
+  );
+}
+
+function CommunityStats({ insights = {} }) {
+  const mostVoted = insights.most_voted_fighter;
+  const cashCow = insights.community_cash_cow_fighter;
+  const faded = insights.most_faded_fighter;
+  const corner = insights.crowd_favorite_corner;
+  const whiff = insights.biggest_whiff_fight;
+  return (
+    <section className="stats-section" aria-labelledby="stats-community-title">
+      <h2 id="stats-community-title" className="app-content-heading">Community highlights</h2>
+      <dl className="stats-insight-list stats-panel">
+        <Insight label="Most voted fighter" value={mostVoted?.fighter_name}>{mostVoted && `${formatStat(mostVoted.total_votes)} pix · ${formatStat(mostVoted.pick_share)}% share`}</Insight>
+        <Insight label="Community cash cow" value={cashCow?.fighter_name}>{cashCow && `${formatStat(cashCow.points_won)} pts won · ${formatStat(cashCow.correct_picks)} of ${formatStat(cashCow.total_votes)} correct`}</Insight>
+        <Insight label="Most faded fighter" value={faded?.fighter_name}>{faded && `${formatStat(faded.incorrect_picks)} misses · ${formatStat(faded.fade_rate)}% wrong`}</Insight>
+        <Insight label="Crowd favorite corner" value={corner?.corner}>{corner && `${formatStat(corner.total_votes)} pix · ${formatStat(corner.pick_share)}% share · ${formatStat(corner.accuracy)}% accuracy`}</Insight>
+        <Insight label="Biggest community whiff" value={whiff?.wrong_picks > 0 ? whiff.fight_label : null}>
+          {whiff?.wrong_picks > 0 && <>{formatStat(whiff.wrong_picks)} of {formatStat(whiff.total_predictions)} wrong · {formatStat(whiff.wrong_rate)}%
+            {whiff.event_id != null && <> · <Link className="stats-inline-link" to={eventHighlightsUrl(whiff.event_id)}>{whiff.event_name || 'Event highlights'}</Link></>}</>}
+        </Insight>
+      </dl>
+    </section>
+  );
+}
+
+function StreakLeaderboard({ entries, userId }) {
+  return (
+    <section className="stats-section" aria-labelledby="stats-streak-title">
+      <h2 id="stats-streak-title" className="app-content-heading">Longest win streaks</h2>
+      {entries.length ? (
+        <ol className="stats-streaks stats-panel" aria-label="Longest win streak leaderboard">
+          {entries.map((entry) => {
+            const yours = String(entry.user_id) === String(userId);
+            return <li key={entry.user_id} className={yours ? 'is-yours' : ''}>
+              <span className="stats-muted">#{entry.rank}</span>
+              <span><strong>{entry.username}</strong>{yours && <small> You</small>}</span>
+              <b>{formatStat(entry.longest_win_streak)} <span className="stats-muted">correct</span></b>
+            </li>;
+          })}
+        </ol>
+      ) : <p className="stats-state stats-panel">No streaks recorded yet.</p>}
+    </section>
+  );
+}
+
+function StatsReport({ report, userId }) {
+  const { summary, best_event: bestEvent, toughest_event: toughestEvent } = report;
+  const eventRows = report.events || NO_EVENTS;
+  const events = useMemo(() => sortStatsEvents(eventRows), [eventRows]);
+  const bestEventRow = bestEvent && events.find((event) => String(event.event_id) === String(bestEvent.event_id));
+  return (
+    <>
+      <div className="stats-overview">
+        <BestEvent event={bestEvent} average={statsNumber(bestEventRow?.average_points_all_users)} />
+        <Scorecard summary={summary} benchmarks={report.benchmarks?.metrics} />
+      </div>
+      <PointsByEvent events={events} bestEvent={bestEvent} toughestEvent={toughestEvent} />
+      <div className="stats-breakdown-grid">
+        <FighterBreakdown insights={report.fighter_insights ?? undefined} />
+        <PickingStyle insights={report.style_insights ?? undefined} totalPredictions={summary.total_predictions} />
+        <Rivalries insights={report.rivalry_insights ?? undefined} />
+        <StreakLeaderboard entries={report.leaderboards?.longest_win_streak || []} userId={userId} />
+      </div>
+      <CommunityStats insights={report.community_insights ?? undefined} />
+    </>
+  );
+}
+
+function StatsPeriodReport({ userId, period, cacheKey }) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const resultIsCurrent = result?.attempt === attempt;
+
+  useEffect(() => {
+    let current = true;
+    const endpoint = `${API_URL}/user/${encodeURIComponent(userId)}/highlights/${period}`;
+    cachedFetchJson(endpoint, { ttlMs: 300000, cacheKey, privateCache: true, force: attempt > 0 })
+      .then((data) => { if (current) setResult({ attempt, data, error: !data?.summary }); })
+      .catch(() => { if (current) setResult({ attempt, error: true }); });
+    return () => { current = false; };
+  }, [attempt, cacheKey, period, userId]);
+
+  if (!resultIsCurrent) {
+    return (
+      <div className="stats-loading stats-overview" role="status">
+        <span className="sr-only">Loading stats…</span>
+        <div className="stats-panel" /><div className="stats-panel" />
+      </div>
+    );
+  }
+  if (result.error) {
+    return (
+      <div className="stats-state stats-panel stats-state--error" role="alert">
+        <CircleAlert size={20} aria-hidden="true" />
+        <p>Could not load stats.</p>
+        <button type="button" onClick={() => setAttempt((previous) => previous + 1)}>Try again</button>
+      </div>
+    );
+  }
+  if (!(Number(result.data.summary.total_predictions) > 0)) {
+    return (
+      <div className="stats-state stats-panel">
+        <p>No settled pix for this period yet.</p>
+        <Link className="stats-link" to="/?view=picks">Open Pix <ArrowRight size={15} aria-hidden="true" /></Link>
+      </div>
+    );
+  }
+  return <StatsReport report={result.data} userId={userId} />;
+}
+
+export default function HighlightsPage({ user, defaultYear }) {
+  const { period, year } = useParams();
+  const currentYear = new Date().getFullYear();
+  const selectedPeriod = normalizeStatsPeriod(period || year, defaultYear || currentYear);
+  const userId = user?.user_id;
+  const cacheKey = `stats:${userId}:${selectedPeriod}:v10`;
+
+  return (
+    <div className="stats-page">
+      <StatsHeader username={user?.username} period={selectedPeriod} currentYear={currentYear} />
+      {userId == null ? (
+        <p className="stats-state stats-panel">Sign in to view your stats.</p>
+      ) : (
+        <>
+          <StatsPeriodReport key={cacheKey} userId={userId} period={selectedPeriod} cacheKey={cacheKey} />
+          <FighterReactions key={selectedPeriod} period={selectedPeriod} />
+        </>
+      )}
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ These instructions apply to the entire repository.
 
 - `DESIGN.md` is mandatory for every visual, styling, layout, or user-interface change. Read and follow it before editing client presentation code.
 - The logo palette and red-left/blue-right layout rule in `DESIGN.md` are authoritative. Do not revive older cyan, neon, or purple-led styling directions.
+- Use **Fight Pix** for the product, **Pix** for the prediction tab, and **pix** for saved choices in player-facing copy. Follow the naming rules in [DESIGN.md](DESIGN.md#naming-and-copy).
 
 ## Change Log
 

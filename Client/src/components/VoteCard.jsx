@@ -5,7 +5,7 @@ export default function VoteCard({ vote, username, rivalMarker = null }) {
   const [failedArtwork, setFailedArtwork] = useState(null);
   const artwork = vote.playercard?.image_url;
   const isCurrentUser = vote.username === username;
-  const rivalry = rivalMarker === 'twin' ? 'Pick twin' : rivalMarker === 'nemesis' ? 'Nemesis' : null;
+  const rivalry = rivalMarker === 'twin' ? 'Pix twin' : rivalMarker === 'nemesis' ? 'Nemesis' : null;
 
   return (
     <div className="fight-voter">

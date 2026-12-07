@@ -886,8 +886,8 @@ function EventSelector({
         ? `This will score ${event.name} again and replace its current winner calculation.`
         : `${event.name} will be marked Final and its winners will be crowned.`,
       details: recalculating
-        ? ['Existing picks and fight results will be rescored.', 'Current winner records may change.']
-        : ['The event status will change to Final.', 'All recorded picks will be scored and eligible winners created.'],
+        ? ['Existing pix and fight results will be rescored.', 'Current winner records may change.']
+        : ['The event status will change to Final.', 'All recorded pix will be scored and eligible winners created.'],
       confirmLabel: recalculating ? 'Recalculate winners' : 'Finalize event',
       tone: recalculating ? 'caution' : 'danger',
     });

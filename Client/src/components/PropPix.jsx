@@ -164,8 +164,8 @@ function BetCard({ bet, userId, canManageAdminActions, pending, error, submitAct
     if (!answer.trim()) return;
     submitAction(bet.id, 'vote', `/prop-pix/${bet.id}/vote`, {
       body: { option_id: isOptionsBet ? answer : null, response_text: isOptionsBet ? null : answer.trim() },
-      success: 'Pick saved.',
-      fallback: 'Could not save your pick. Try again.',
+      success: 'Pix saved.',
+      fallback: 'Could not save your pix. Try again.',
     });
   };
 
@@ -208,7 +208,7 @@ function BetCard({ bet, userId, canManageAdminActions, pending, error, submitAct
         <form className="prop-pix-vote-area" onSubmit={vote}>
           {isOptionsBet ? (
             <fieldset className="prop-pix-options" disabled={Boolean(pending)}>
-              <legend>Your pick</legend>
+              <legend>Your pix</legend>
               <div className="prop-pix-choices">
                 {bet.options.map((option) => (
                   <label key={option.id} className="prop-pix-choice">
@@ -221,13 +221,13 @@ function BetCard({ bet, userId, canManageAdminActions, pending, error, submitAct
             </fieldset>
           ) : (
             <label className="prop-pix-field">
-              <span>Your pick</span>
+              <span>Your pix</span>
               <input value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Write your answer"
                 maxLength={240} required disabled={Boolean(pending)} />
             </label>
           )}
           <button className="prop-pix-primary-button" type="submit" disabled={Boolean(pending) || !answer.trim()}>
-            {pending === 'vote' ? 'Saving…' : 'Lock in pick'}
+            {pending === 'vote' ? 'Saving…' : 'Lock in pix'}
           </button>
         </form>
       )}
@@ -247,7 +247,7 @@ function BetCard({ bet, userId, canManageAdminActions, pending, error, submitAct
         <div className="prop-pix-vote-summary">
           <div className="prop-pix-your-vote">
             {bet.status === 'open' ? <LockKeyhole size={17} aria-hidden="true" /> : <Check size={17} aria-hidden="true" />}
-            <div><span className="prop-pix-label">Your pick</span><strong>{getVoteLabel(bet, bet.my_vote)}</strong></div>
+            <div><span className="prop-pix-label">Your pix</span><strong>{getVoteLabel(bet, bet.my_vote)}</strong></div>
           </div>
           {bet.votes.length > 0 && (
             <details className="prop-pix-voter-list">

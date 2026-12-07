@@ -30,6 +30,8 @@ function buildEventLiveState({ cardRows = [], resultRows = [], predictionRows = 
       fighter_id: normalizeId(row?.fighter_id),
       is_completed: Boolean(row?.is_completed),
       result_type: row?.result_type || null,
+      finish_method: row?.finish_method ?? null,
+      finish_round: row?.finish_round ?? null,
     }))
     .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)));
 

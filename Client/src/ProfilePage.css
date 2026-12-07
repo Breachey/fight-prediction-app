@@ -1,16 +1,182 @@
-.profile-page { padding: 0 12px !important; }
-.profile-page > div { max-width: 820px !important; padding: 18px !important; border: 1px solid rgba(252,251,253,.13) !important; border-radius: var(--radius-sm) !important; background: #111012 !important; box-shadow: none !important; opacity: 1 !important; }
-.profile-page h1 { margin-bottom: 20px !important; font-size: var(--heading-page-size) !important; letter-spacing: .08em !important; text-shadow: none !important; }
-.profile-page .app-subsection-heading { font-size: var(--heading-subsection-size) !important; font-weight: 750 !important; line-height: 1.25 !important; letter-spacing: .02em !important; }
-.profile-rivalries { border: 1px solid rgba(252,251,253,.12) !important; border-radius: var(--radius-sm) !important; background: #0b0a0c !important; }
-.profile-rivalry { border-radius: var(--radius-sm) !important; background: #151316 !important; box-shadow: none !important; }
-.profile-rivalry--nemesis { border-color: rgba(233,23,13,.36) !important; }
-.profile-rivalry--twin { border-color: rgba(43,49,178,.62) !important; }
-.profile-rivalry--twin > div:first-child { color: rgba(215,218,255,.96) !important; }
-.profile-section-error { display: grid; justify-items: center; gap: 10px; color: #f99ead; text-align: center; font-size: .96rem; }
-.profile-section-error--inline { margin: 0 0 16px; padding: 10px 12px; border: 1px solid rgba(249,158,173,.34); border-radius: var(--radius-sm); background: rgba(249,158,173,.06); }
-.profile-retry-button { margin-top: 16px; padding: 8px 12px; border: 1px solid rgba(249,158,173,.55); border-radius: var(--radius-xs); background: #151316; color: #fcfbfd; font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; }
-.profile-section-error .profile-retry-button { margin-top: 0; }
-.profile-retry-button:hover:not(:disabled) { border-color: #f99ead; background: #211b1e; }
-.profile-retry-button:focus-visible { outline: 2px solid #f99ead; outline-offset: 2px; }
-.profile-retry-button:disabled { cursor: wait; opacity: .6; }
+.profile-page {
+  --profile-panel: #111012;
+  --profile-line: rgba(252, 251, 253, 0.14);
+  --profile-muted: rgba(252, 251, 253, 0.72);
+  display: grid;
+  gap: var(--spacing-lg);
+  width: min(100%, 960px);
+  min-width: 0;
+  margin-inline: auto;
+  padding-bottom: var(--spacing-xl);
+}
+
+.profile-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-xs) var(--spacing-lg);
+  min-width: 0;
+  padding-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--profile-line);
+}
+
+.profile-page__header p,
+.profile-card-caption {
+  margin: 0;
+  color: var(--profile-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.profile-card-panel,
+.profile-avatar-panel,
+.profile-page__loading {
+  min-width: 0;
+  border: 1px solid var(--profile-line);
+  border-radius: var(--radius-sm);
+  background: var(--profile-panel);
+}
+
+.profile-card-panel { padding: var(--spacing-md); }
+
+.profile-page .playercard-root {
+  isolation: isolate;
+  border: 1px solid var(--profile-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-tertiary);
+  box-shadow: none;
+  cursor: default;
+}
+
+.profile-page .playercard-root:hover { filter: none; box-shadow: none; }
+
+.profile-card-preview .playercard-root {
+  height: auto;
+  min-height: 112px;
+  padding: var(--spacing-md);
+  gap: var(--spacing-sm);
+}
+
+.profile-page .playercard-root::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: rgba(5, 0, 0, 0.38);
+  content: '';
+}
+
+.profile-page .playercard-username {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.profile-card-preview .playercard-username {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.profile-card-preview .playercard-avatar {
+  width: 64px;
+  height: 64px;
+  flex-basis: 64px;
+}
+
+.profile-card-caption { margin: var(--spacing-sm) var(--spacing-xs) 0; }
+
+.profile-avatar-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xs) var(--spacing-sm);
+  min-height: 56px;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-sm);
+  list-style: none;
+  cursor: pointer;
+}
+
+.profile-avatar-toggle::-webkit-details-marker { display: none; }
+.profile-avatar-toggle:hover { background: var(--color-bg-tertiary); }
+.profile-avatar-toggle:focus-visible { outline: 2px solid var(--color-pink); outline-offset: 2px; }
+
+.profile-avatar-toggle__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--profile-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.profile-avatar-panel[open] .profile-avatar-toggle__action svg:last-child { transform: rotate(180deg); }
+
+.profile-avatar-panel .avatar-customizer {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--profile-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.profile-rivalries { display: grid; gap: var(--spacing-sm); min-width: 0; }
+.profile-rivalries__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+}
+
+.profile-rivalries__heading > span { color: var(--profile-muted); font-size: var(--font-size-sm); }
+
+.profile-rivalries__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-sm); }
+.profile-rivalry {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  padding: var(--spacing-md);
+  border: 1px solid var(--profile-line);
+  border-radius: var(--radius-sm);
+  background: var(--profile-panel);
+}
+
+.profile-rivalry--nemesis { border-color: rgba(233, 23, 13, 0.36); }
+.profile-rivalry--twin { border-color: rgba(43, 49, 178, 0.62); }
+.profile-rivalry p { margin: 0; color: var(--profile-muted); font-size: var(--font-size-sm); line-height: 1.4; }
+.profile-rivalry__link { display: block; min-width: 0; border-radius: var(--radius-sm); }
+.profile-rivalry__link .playercard-root { height: auto; min-height: 44px; cursor: pointer; }
+.profile-rivalry__link .playercard-badges { margin-left: auto; color: var(--color-white); }
+.profile-rivalry__link:hover .playercard-root { border-color: rgba(252, 251, 253, 0.32); }
+
+.profile-page__loading { min-height: 194px; }
+
+.profile-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin: 0;
+  padding: var(--spacing-md);
+  border: 1px solid var(--profile-line);
+  border-radius: var(--radius-sm);
+  background: var(--profile-panel);
+  color: var(--profile-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+.profile-feedback--error { border-color: rgba(233, 23, 13, 0.42); }
+.profile-feedback--error svg { flex: none; color: var(--color-pink); }
+.profile-feedback > span { flex: 1 1 10rem; }
+.profile-action { min-height: 44px; font-weight: 700; }
+
+@media (min-width: 640px) {
+  .profile-card-panel { padding: var(--spacing-lg); }
+  .profile-card-preview .playercard-root { min-height: 128px; padding-inline: var(--spacing-lg); }
+  .profile-card-preview .playercard-username { font-size: var(--font-size-2xl); }
+  .profile-card-preview .playercard-avatar { width: 76px; height: 76px; flex-basis: 76px; }
+  .profile-rivalries__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

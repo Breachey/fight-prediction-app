@@ -27,7 +27,7 @@ function getFightStatus(fight) {
   if (fight.comparison_state === 'disagreement') {
     if (fight.viewer_pick?.is_correct) return 'Your edge';
     if (fight.friend_pick?.is_correct) return 'Friend’s edge';
-    return 'Split picks';
+    return 'Split pix';
   }
   return null;
 }
@@ -39,9 +39,9 @@ function PickLane({ pick, player, hidden = false }) {
 
   return (
     <div className="friend-comparison__pick">
-      <span className="sr-only">{player} pick </span>
+      <span className="sr-only">{player} pix </span>
       {hidden || !pick ? (
-        <span className="friend-comparison__pick-empty">{hidden ? 'Hidden' : 'No pick'}</span>
+        <span className="friend-comparison__pick-empty">{hidden ? 'Hidden' : 'No pix'}</span>
       ) : (
         <>
           <span className="friend-comparison__pick-name">
@@ -109,7 +109,7 @@ function ComparisonFight({ fight }) {
       {fight.comparison_state === 'locked' ? (
         <p className="friend-comparison__locked">
           <LockKeyhole size={13} aria-hidden="true" />
-          Make your pick to reveal your friend’s.
+          Save your pix to reveal your friend’s.
         </p>
       ) : (
         <div className="friend-comparison__pick-lanes">
@@ -156,8 +156,8 @@ function FightComparisonList({ fights }) {
       {groups.size > 0 ? (
         <>
           <div className="friend-comparison__pick-lanes friend-comparison__lane-labels" aria-hidden="true">
-            <span>Your picks</span>
-            <span>Friend’s picks</span>
+            <span>Your pix</span>
+            <span>Friend’s pix</span>
           </div>
           {[...groups].map(([segment, segmentFights]) => (
             <div className="friend-comparison__segment" key={segment}>
@@ -170,7 +170,7 @@ function FightComparisonList({ fights }) {
         </>
       ) : (
         <p className="friend-comparison__state">
-          {filter === 'all' ? 'No fights to compare yet.' : `No ${activeFilter.label.toLowerCase()} ${filter === 'live' ? 'on this card' : 'picks on this card'}.`}
+          {filter === 'all' ? 'No fights to compare yet.' : `No ${activeFilter.label.toLowerCase()} ${filter === 'live' ? 'on this card' : 'pix on this card'}.`}
         </p>
       )}
     </div>
@@ -204,7 +204,7 @@ function EventFriendComparison({
             <select value={displayedFriendId} onChange={event => onFriendChange?.(event.target.value)}>
               {friends.map(candidate => (
                 <option key={candidate.user_id} value={candidate.user_id}>
-                  {candidate.username} · {candidate.pick_count} {Number(candidate.pick_count) === 1 ? 'pick' : 'picks'}
+                  {candidate.username} · {candidate.pick_count} pix
                 </option>
               ))}
             </select>
@@ -225,7 +225,7 @@ function EventFriendComparison({
         </div>
       )}
       {comparison && friends.length === 0 && (
-        <p className="friend-comparison__state">No friends have picks on this card yet.</p>
+        <p className="friend-comparison__state">No friends have pix on this card yet.</p>
       )}
 
       {friend && (

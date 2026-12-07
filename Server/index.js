@@ -45,9 +45,11 @@ const {
   buildWeightclassMap,
   normalizeWeightclass,
 } = require('./lib/fightResponse');
+const { createFightResultStore } = require('./lib/fightResultStore');
 const {
   buildRivalryRankings,
 } = require('./lib/rivalryInsights');
+const { summarizeFighterReactions } = require('./lib/fighterReactions');
 const {
   buildPropPixNotificationRecipients,
   normalizeOutcome,
@@ -112,6 +114,7 @@ const supabase = createClient(
   supabaseUrl,
   supabaseServiceRoleKey
 );
+const fightResultStore = createFightResultStore(supabase);
 const requireAdminSession = createRequireAdminSession(supabase);
 const requireUserSession = createRequireUserSession(supabase);
 const requireOwnUserId = requireOwnUserParam('user_id');
@@ -2307,9 +2310,7 @@ app.get('/fights', async (req, res) => {
     const weightclassMap = await getWeightclassMapping();
 
     // Get fight results
-    const { data: fightResults, error: resultsError } = await supabase
-      .from('fight_results')
-      .select('fight_id, fighter_id, is_completed, result_type');
+    const { data: fightResults, error: resultsError } = await fightResultStore.read();
 
     if (resultsError) {
       console.error('Error fetching fight results:', resultsError);
@@ -2423,7 +2424,7 @@ app.post('/predict', requireUserSession, async (req, res) => {
 
     if (upsertError) {
       console.error('Error inserting/updating prediction:', upsertError);
-      return res.status(500).json({ error: 'Failed to submit prediction' });
+      return res.status(500).json({ error: 'Failed to save your pix' });
     }
 
     debugLog('Prediction saved successfully');
@@ -2473,13 +2474,13 @@ app.delete('/predictions/:fight_id', requireUserSession, async (req, res) => {
 
     if (deleteError) {
       console.error('Error undoing prediction:', deleteError);
-      return res.status(500).json({ error: 'Failed to undo prediction' });
+      return res.status(500).json({ error: 'Failed to undo your pix' });
     }
 
     return res.status(204).send();
   } catch (error) {
     console.error('Error in DELETE /predictions/:fight_id:', error);
-    return res.status(500).json({ error: 'Failed to undo prediction' });
+    return res.status(500).json({ error: 'Failed to undo your pix' });
   }
 });
 
@@ -2721,7 +2722,7 @@ app.get('/fights/:fight_id/votes', requireUserSession, async (req, res) => {
       return res.status(404).json({ error: 'Fight not found' });
     }
     if (!viewerPredictionResult.data && !completedFightResult.data) {
-      return res.status(403).json({ error: 'Submit your pick before viewing individual votes' });
+      return res.status(403).json({ error: 'Save your pix before viewing individual votes' });
     }
 
     const redFighter = fightResult.data.find((fighter) => fighter.Corner === 'Red');
@@ -2773,7 +2774,7 @@ app.get('/predictions/filter', requireUserSession, async (req, res) => {
         return res.status(500).json({ error: 'Error checking prediction access' });
       }
       if (!completedFight) {
-        return res.status(403).json({ error: 'Submit your pick before viewing individual votes' });
+        return res.status(403).json({ error: 'Save your pix before viewing individual votes' });
       }
     }
 
@@ -2999,7 +3000,7 @@ app.post('/ufc_full_fight_card/:id/cancel', requireAdminSession, async (req, res
 app.post('/ufc_full_fight_card/:id/result', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
-    const { winner, result_type: requestedResultType } = req.body;
+    const { winner, result_type: requestedResultType, finish_method, finish_round } = req.body;
 
     debugLog('Received request to update fight result:', {
       id,
@@ -3062,13 +3063,23 @@ app.post('/ufc_full_fight_card/:id/result', requireAdminSession, async (req, res
       if (!validWinnerIds.has(winner_id)) {
         return res.status(400).json({ error: 'Winner must be one of the fight-card fighters' });
       }
+
+      if (finish_method != null && (typeof finish_method !== 'string' || finish_method.trim().length > 80)) {
+        return res.status(400).json({ error: 'Finish method must be at most 80 characters' });
+      }
+
+      const scheduledRounds = Number(redFighter.PossibleRounds);
+      const maxRound = Number.isInteger(scheduledRounds) && scheduledRounds > 0
+        ? Math.min(32767, scheduledRounds)
+        : 32767;
+      if (finish_round != null && (!Number.isInteger(finish_round) || finish_round < 1 || finish_round > maxRound)) {
+        return res.status(400).json({ error: `Finish round must be a whole number from 1 to ${maxRound}` });
+      }
     }
 
-    const { data: existingResult, error: existingResultError } = await supabase
-      .from('fight_results')
-      .select('fight_id, fighter_id, is_completed, result_type')
-      .eq('fight_id', id)
-      .maybeSingle();
+    const { data: existingResult, error: existingResultError } = await fightResultStore.read(
+      (query) => query.eq('fight_id', id).maybeSingle()
+    );
 
     if (existingResultError) {
       console.error('Error fetching existing fight result:', existingResultError);
@@ -3076,21 +3087,40 @@ app.post('/ufc_full_fight_card/:id/result', requireAdminSession, async (req, res
     }
 
     const isCompleted = inferredResultType !== null;
+    const previousWinnerId = existingResult?.is_completed && existingResult?.fighter_id != null
+      ? Number(existingResult.fighter_id)
+      : null;
+    const previousResultType = existingResult?.result_type
+      || (previousWinnerId !== null ? 'winner' : null);
+    const resultChanged = previousWinnerId !== winner_id
+      || previousResultType !== inferredResultType
+      || Boolean(existingResult?.is_completed) !== isCompleted;
+
+    // Legacy callers can record the same winner without replacing finish details.
+    let finishMethod = null;
+    let finishRound = null;
+    if (inferredResultType === 'winner') {
+      finishMethod = finish_method === undefined && !resultChanged
+        ? existingResult?.finish_method ?? null
+        : finish_method?.trim() || null;
+      finishRound = finish_round === undefined && !resultChanged
+        ? existingResult?.finish_round ?? null
+        : finish_round ?? null;
+    }
 
     // Store the completed outcome; neutral outcomes intentionally have no fighter_id.
-    const { error: updateError } = await supabase
-      .from('fight_results')
-      .upsert([
-        {
-          fight_id: id,
-          fighter_id: winner_id,
-          is_completed: isCompleted,
-          result_type: inferredResultType,
-        }
-      ], {
-        onConflict: ['fight_id']
-      });
+    const { error: updateError, finishDetailsUnavailable } = await fightResultStore.save({
+      fight_id: id,
+      fighter_id: winner_id,
+      is_completed: isCompleted,
+      result_type: inferredResultType,
+      finish_method: finishMethod,
+      finish_round: finishRound,
+    });
 
+    if (finishDetailsUnavailable) {
+      return res.status(503).json({ error: 'Finish method and round require the fight finish details database migration.' });
+    }
     if (updateError) {
       console.error('Error updating fight result:', updateError);
       return res.status(500).json({ error: 'Failed to update fight result' });
@@ -3101,15 +3131,6 @@ app.post('/ufc_full_fight_card/:id/result', requireAdminSession, async (req, res
       reason: 'Fight result did not change',
       updates: [],
     };
-    const previousWinnerId = existingResult?.is_completed && existingResult?.fighter_id !== null
-      ? Number(existingResult.fighter_id)
-      : null;
-    const previousResultType = existingResult?.result_type
-      || (previousWinnerId !== null ? 'winner' : null);
-    const resultChanged = previousWinnerId !== winner_id
-      || previousResultType !== inferredResultType
-      || Boolean(existingResult?.is_completed) !== isCompleted;
-
     if (resultChanged) {
       try {
         fighterStreakSync = await updateFighterStreaksForFightResult({
@@ -3137,11 +3158,9 @@ app.post('/ufc_full_fight_card/:id/result', requireAdminSession, async (req, res
     }
 
     // Get the updated fight result
-    const { data: updatedResult, error: getResultError } = await supabase
-      .from('fight_results')
-      .select('fight_id, fighter_id, is_completed, result_type')
-      .eq('fight_id', id)
-      .single();
+    const { data: updatedResult, error: getResultError } = await fightResultStore.read(
+      (query) => query.eq('fight_id', id).single()
+    );
 
     if (getResultError) {
       console.error('Error fetching updated fight result:', getResultError);
@@ -3171,6 +3190,8 @@ app.post('/ufc_full_fight_card/:id/result', requireAdminSession, async (req, res
         winner_id,
         result_type: inferredResultType,
         is_completed: isCompleted,
+        finish_method: finishMethod,
+        finish_round: finishRound,
         fighter_streak_sync: fighterStreakSync,
       },
     });
@@ -5338,10 +5359,7 @@ app.get('/events/:id/live-state', requireUserSession, async (req, res) => {
     }
 
     const [resultsResult, predictionRows] = await Promise.all([
-      supabase
-        .from('fight_results')
-        .select('fight_id, fighter_id, is_completed, result_type')
-        .in('fight_id', fightIds),
+      fightResultStore.read((query) => query.in('fight_id', fightIds)),
       includePredictions
         ? fetchAllFromSupabase(
             supabase
@@ -5404,26 +5422,16 @@ app.get('/events/:id/fights', async (req, res) => {
     ));
 
     // Get only the selected event's fight results so live refreshes stay lightweight.
-    const { data: fightResults, error: resultsError } = await supabase
-      .from('fight_results')
-      .select('fight_id, fighter_id, is_completed, result_type')
-      .in('fight_id', fightIds);
+    const { data: fightResults, error: resultsError } = await fightResultStore.read(
+      (query) => query.in('fight_id', fightIds)
+    );
 
     if (resultsError) {
       console.error('Error fetching fight results:', resultsError);
       return res.status(500).json({ error: 'Failed to fetch fight results' });
     }
 
-    // Create a map of fight results
-    const fightResultsMap = new Map();
-    fightResults.forEach(result => {
-      const numericFightId = Number(result.fight_id);
-      fightResultsMap.set(numericFightId, {
-        winner: result.fighter_id,
-        is_completed: result.is_completed,
-        result_type: result.result_type,
-      });
-    });
+    const fightResultsMap = new Map(fightResults.map(result => [Number(result.fight_id), result]));
 
     // Group fighters by FightId
     const fightMap = new Map();
@@ -5456,7 +5464,7 @@ app.get('/events/:id/fights', async (req, res) => {
         continue;
       }
 
-      const result = fightResultsMap.get(fightId);
+      const result = fightResultsMap.get(Number(fightId));
       const transformedFight = buildFightResponse({
         fightId,
         eventId: id,
@@ -5507,7 +5515,7 @@ app.get('/events/:id/picks-context', requireUserSession, async (req, res) => {
     }
 
     const [resultsResult, predictions, users, remindersResult, userPredictionRows] = await Promise.all([
-      supabase.from('fight_results').select('fight_id, fighter_id, is_completed, result_type').in('fight_id', fightIds),
+      fightResultStore.read((query) => query.in('fight_id', fightIds)),
       fetchAllFromSupabase(supabase.from('predictions').select('fight_id, fighter_id, user_id, username').in('fight_id', fightIds)),
       fetchAllUsers('user_id, username, is_bot'),
       supabase.from('fighter_vote_reminders').select('fighter_id, fighter_name, reminder_type, created_at, updated_at').eq('user_id', req.authenticatedUser.user_id).order('updated_at', { ascending: false }),
@@ -5533,11 +5541,7 @@ app.get('/events/:id/picks-context', requireUserSession, async (req, res) => {
         eventDate: eventData.date || null,
         redFighter: group.red,
         blueFighter: group.blue,
-        result: result ? {
-          winner: result.fighter_id,
-          is_completed: result.is_completed,
-          result_type: result.result_type,
-        } : null,
+        result,
         weightclassMap,
       })];
     });
@@ -5577,7 +5581,7 @@ app.get('/events/:id/picks-context', requireUserSession, async (req, res) => {
     }));
   } catch (error) {
     console.error('Error building picks context:', error);
-    return res.status(500).json({ error: 'Failed to load picks context' });
+    return res.status(500).json({ error: 'Could not load pix for this event' });
   }
 });
 
@@ -6399,7 +6403,7 @@ app.get('/events/:id/friend-comparison', requireUserSession, async (req, res) =>
       fightResults,
     });
     if (friendUserId && !comparison.selected_friend) {
-      return res.status(404).json({ error: 'That friend has no picks on this event' });
+      return res.status(404).json({ error: 'That friend has no pix on this card' });
     }
     return res.json(comparison);
   } catch (error) {
@@ -6676,7 +6680,7 @@ app.post('/events/backfill-winners', requireAdminSession, async (req, res) => {
     for (const eventId of targetIds) {
       try {
         if (userIds.length === 0) {
-          skipped.push({ event_id: eventId, reason: 'No eligible winners (did users submit picks?)' });
+          skipped.push({ event_id: eventId, reason: 'No eligible winners. Check whether players saved pix.' });
           continue;
         }
 
@@ -6688,7 +6692,7 @@ app.post('/events/backfill-winners', requireAdminSession, async (req, res) => {
         await clearEventWinnersForEvent(eventId);
 
         if (winners.length === 0) {
-          skipped.push({ event_id: eventId, reason: 'No eligible winners (did users submit picks?)' });
+          skipped.push({ event_id: eventId, reason: 'No eligible winners. Check whether players saved pix.' });
           continue;
         }
 
@@ -6781,11 +6785,9 @@ app.get('/ufc_full_fight_card/:id', async (req, res) => {
     }
 
     // Get the fight result (keep .single() here)
-    const { data: fightResult, error: getResultError } = await supabase
-      .from('fight_results')
-      .select('fight_id, fighter_id, is_completed, result_type')
-      .eq('fight_id', id)
-      .single();
+    const { data: fightResult, error: getResultError } = await fightResultStore.read(
+      (query) => query.eq('fight_id', id).single()
+    );
 
     if (getResultError && getResultError.code !== 'PGRST116') {
       console.error('Error fetching fight result:', getResultError);
@@ -7100,6 +7102,58 @@ const isMissingReminderTypeColumnError = (error) => {
     (message.includes('column') || error?.code === '42703' || error?.code === 'PGRST204')
   );
 };
+
+async function fetchFighterReactionRows(configureQuery, extraColumns = []) {
+  const baseColumns = ['fighter_id', 'fighter_name', ...extraColumns];
+  const read = (columns) => fetchAllFromSupabase(configureQuery(
+    supabase.from('fighter_vote_reminders').select(columns.join(', '))
+  ));
+  try {
+    return await read([...baseColumns, 'reminder_type']);
+  } catch (error) {
+    if (!isMissingReminderTypeColumnError(error)) throw error;
+    return read(baseColumns);
+  }
+}
+
+app.get('/user/:user_id/fighter-reactions', requireUserSession, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const userId = Number(req.params.user_id);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'Invalid user id' });
+  }
+
+  try {
+    const rows = await fetchFighterReactionRows((query) => query.eq('user_id', userId).order('fighter_id'));
+    res.json(summarizeFighterReactions(rows));
+  } catch (error) {
+    console.error('Error loading profile fighter reactions:', error);
+    res.status(500).json({ error: 'Could not load fighter reactions' });
+  }
+});
+
+app.get('/stats/fighter-reactions/:period', requireUserSession, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { period } = req.params;
+  const allTime = period === 'all-time';
+  if (!allTime && !/^(20\d{2}|2100)$/.test(period)) {
+    return res.status(400).json({ error: 'Invalid stats period' });
+  }
+
+  try {
+    const rows = await fetchFighterReactionRows((query) => {
+      const ordered = query.order('user_id').order('fighter_id');
+      if (allTime) return ordered;
+      return ordered.gte('updated_at', `${period}-01-01T00:00:00Z`)
+        .lt('updated_at', `${Number(period) + 1}-01-01T00:00:00Z`);
+    }, ['users!inner(is_bot)']);
+    const humanReactions = rows.filter((row) => !normalizeBooleanFlag(row.users?.is_bot));
+    res.json(summarizeFighterReactions(humanReactions, { ranked: true }));
+  } catch (error) {
+    console.error('Error loading community fighter reactions:', error);
+    res.status(500).json({ error: 'Could not load fighter rankings' });
+  }
+});
 
 app.get('/user/:user_id/vote-reminders', requireUserSession, requireOwnUserId, async (req, res) => {
   try {
@@ -8574,6 +8628,19 @@ app.post('/admin/set-user-type', requireAdminSession, async (req, res) => {
   }
 });
 
+async function getPlayercardVotedEventIds(userId, requiredEventIds) {
+  const eventIds = [...new Set(requiredEventIds.filter((eventId) => eventId != null).map(String))];
+  if (eventIds.length === 0) return new Set();
+
+  const [predictions, fights] = await Promise.all([
+    fetchAllFromSupabase(supabase.from('predictions').select('fight_id').eq('user_id', userId).order('fight_id')),
+    fetchAllFromSupabase(supabase.from('ufc_full_fight_card').select('FightId, EventId')
+      .in('EventId', eventIds).order('FightId').order('Corner')),
+  ]);
+  const votedFightIds = new Set(predictions.map((prediction) => String(prediction.fight_id)));
+  return new Set(fights.filter((fight) => votedFightIds.has(String(fight.FightId))).map((fight) => String(fight.EventId)));
+}
+
 // Get all available playercards
 app.get('/playercards', async (req, res) => {
   try {
@@ -8590,45 +8657,11 @@ app.get('/playercards', async (req, res) => {
       return res.status(500).json({ error: 'Failed to fetch playercards' });
     }
     
-    // If user_id is provided, check which playercards they can access
     if (user_id) {
-      // Get all events the user has voted in
-      const { data: userPredictions, error: predictionsError } = await supabase
-        .from('predictions')
-        .select('fight_id')
-        .eq('user_id', user_id);
-      
-      if (predictionsError) {
-        console.error('Error fetching user predictions:', predictionsError);
-        return res.status(500).json({ error: 'Failed to fetch user predictions' });
-      }
-      
-      // Get fight-to-event mapping
-      const { data: fights, error: fightsError } = await supabase
-        .from('ufc_full_fight_card')
-        .select('FightId, EventId');
-      
-      if (fightsError) {
-        console.error('Error fetching fights:', fightsError);
-        return res.status(500).json({ error: 'Failed to fetch fights data' });
-      }
-      
-      // Create set of events user has voted in
-      // Convert fight_ids to numbers for comparison since predictions store them as strings
-      const userVotedFightIds = new Set(userPredictions.map(p => parseInt(p.fight_id)));
-      const userVotedEventIds = new Set();
-      
-      fights.forEach(fight => {
-        if (userVotedFightIds.has(fight.FightId)) {
-          userVotedEventIds.add(fight.EventId);
-        }
-      });
-      
-      // Add availability status to each playercard
+      const userVotedEventIds = await getPlayercardVotedEventIds(user_id, playercards.map((card) => card.required_event_id));
       const playercardswithAvailability = playercards.map(card => ({
         ...card,
-        is_available: !card.required_event_id || userVotedEventIds.has(card.required_event_id),
-        required_event_id: card.required_event_id
+        is_available: card.required_event_id == null || userVotedEventIds.has(String(card.required_event_id)),
       }));
       
       res.json(playercardswithAvailability);
@@ -8714,40 +8747,10 @@ app.patch('/user/:user_id/playercard', requireUserSession, requireOwnUserId, asy
     // If playercard requires an event, check if user voted in that event
     if (playercard.required_event_id !== null && playercard.required_event_id !== undefined) {
       try {
-        // Get all user predictions
-        const { data: userPredictions, error: predictionsError } = await supabase
-          .from('predictions')
-          .select('fight_id')
-          .eq('user_id', user_id);
-        
-        if (predictionsError) {
-          console.error('Error fetching user predictions:', predictionsError);
-          return res.status(500).json({ error: 'Failed to verify voting eligibility' });
-        }
-        
-        // Get fight-to-event mapping
-        const { data: fights, error: fightsError } = await supabase
-          .from('ufc_full_fight_card')
-          .select('FightId, EventId')
-          .eq('EventId', playercard.required_event_id);
-        
-        if (fightsError) {
-          console.error('Error fetching fights:', fightsError);
-          return res.status(500).json({ error: 'Failed to verify voting eligibility' });
-        }
-        
-        // Check if user voted in any fight from the required event
-        const requiredEventFightIds = new Set(fights.map(f => f.FightId));
-        // Convert fight_ids to numbers for comparison since predictions store them as strings
-        const userVotedFightIds = new Set(userPredictions.map(p => parseInt(p.fight_id)));
-        
-        const hasVotedInRequiredEvent = [...requiredEventFightIds].some(fightId => 
-          userVotedFightIds.has(fightId)
-        );
-        
-        if (!hasVotedInRequiredEvent) {
+        const votedEventIds = await getPlayercardVotedEventIds(user_id, [playercard.required_event_id]);
+        if (!votedEventIds.has(String(playercard.required_event_id))) {
           return res.status(403).json({ 
-            error: 'You must vote in the required event to unlock this playercard',
+            error: 'Save pix for the required event to unlock this player card',
             required_event_id: playercard.required_event_id
           });
         }

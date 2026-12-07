@@ -1,6 +1,6 @@
 ---
-name: Fight Picks
-description: A bold, high-contrast workspace for following UFC cards and making picks with friends.
+name: Fight Pix
+description: A bold, high-contrast workspace for following UFC cards and making pix with friends.
 colors:
   primary: "#2b31b2"
   red: "#e9170d"
@@ -47,6 +47,12 @@ typography:
     fontWeight: 400
     lineHeight: 1.15
     letterSpacing: "0.03em"
+  fight-weight-alias:
+    fontFamily: 'Barlow Condensed, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: "1.6875rem"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "0.015em"
 rounded:
   xs: "4px"
   sm: "8px"
@@ -107,18 +113,18 @@ components:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.white}"
     rounded: "{rounded.sm}"
-    padding: "14px"
+    padding: "12px"
 ---
 
-# Fight Picks Design System
+# Fight Pix Design System
 
 ## Overview
 
 **Creative North Star: "Focused event workspace"**
 
-Fight Picks is bold, competitive, and easy to scan. The active event stays in view while players move between making picks, comparing standings, and reviewing highlights. Compact navigation and stable cards make repeated actions predictable during a fight night.
+Fight Pix is bold, competitive, and easy to scan. The active event stays in view while players move between making pix, comparing standings, and reviewing highlights. Compact navigation and stable cards make repeated actions predictable during a fight night.
 
-The logo, event posters, fighter imagery, player cards, and custom avatars carry the personality. The dark shell uses clear text, progressive disclosure, and immediate feedback so names, picks, and results stand out. [Fight Picks logo](Client/src/assets/fytpix_400x400.webp)
+The logo, event posters, fighter imagery, player cards, and custom avatars carry the personality. The dark shell uses clear text, progressive disclosure, and immediate feedback so names, pix, and results stand out. [Fight Pix logo](Client/src/assets/fytpix_400x400.webp)
 
 **Key Characteristics**
 
@@ -130,12 +136,18 @@ The logo, event posters, fighter imagery, player cards, and custom avatars carry
 
 Read and follow this guide before editing client presentation code. Raise any conflict with its rules before implementing a requested change. When references disagree, use this order:
 
-1. The Fight Picks logo, product semantics, and explicit rules in this guide.
+1. The Fight Pix logo, product semantics, and explicit rules in this guide.
 2. Shared design tokens and heading classes in [the global stylesheet](Client/src/index.css).
 3. Existing component patterns and the [implementation references](#implementation-references).
 4. External inspiration for layout and interaction, such as the restraint and progressive disclosure in [Beautiful UI](https://www.beautifului.dev/).
 
 The logo palette, dark-only identity, red-left/blue-right order, accessibility, and product workflows take precedence over external examples and framework defaults.
+
+## Naming and copy
+
+Use **Fight Pix** for the product, **Pix** for the fight-prediction tab, and **Prop Pix** for the side-bet tab. Use **pix** for one or more saved choices in sentences. Capitalize it at the start of a label or sentence, as in “Pix saved,” “Pix accuracy,” and “Pix twin.” Use action verbs such as choose, save, and change when telling players what to do. Apply the same terms to accessibility labels, feedback, and server-generated copy.
+
+The workspace URL uses the stable internal value `view=picks`. Keep technical identifiers compatible with existing links, API clients, and saved data.
 
 ## Colors
 
@@ -171,7 +183,7 @@ Use the logo colors or restrained alpha variations. Keep most panels neutral and
 
 The interface uses an Inter-first stack with system sans-serif fallbacks. Reserve display type for established brand moments such as the greeting or logo-adjacent treatments. Size headings to their containers and use the shared heading classes. Where practical, use one `h1` for the page topic and descend through semantic levels according to the document structure.
 
-Use Bangers sparingly on fight cards for gold fighter nicknames and playful weight-class names like Jockweight. Keep fighter names, official divisions, weight limits, and fight details in the interface sans-serif.
+Use Bangers sparingly for gold fighter nicknames and Barlow Condensed ExtraBold for playful weight-class names like Jockweight. Keep fighter names, official divisions, weight limits, and fight details in the interface sans-serif.
 
 | Role | Shared class | Treatment | Where it appears |
 | --- | --- | --- | --- |
@@ -179,23 +191,24 @@ Use Bangers sparingly on fight cards for gold fighter nicknames and playful weig
 | Content | `.app-content-heading` | Strong sentence case, normal tracking | Main sections within a view |
 | Section | `.app-section-heading` | Compact, muted, tracked uppercase | Events and Upcoming Fights |
 | Subsection | `.app-subsection-heading` | Compact, semibold, light tracking | Panel titles and card groups |
-| Fight display | `.fighter-nickname`, `.fight-weightclass-alias` | Bangers Regular with light tracking | Fighter nicknames and playful weight-class names |
+| Fight display | `.fighter-nickname` | Bangers Regular with light tracking | Fighter nicknames |
+| Fight weight alias | `.fight-weightclass-alias` | Barlow Condensed ExtraBold, uppercase | Playful weight-class names |
 | Body | Inherited | Interface sans-serif | Fields, actions, fighter details, and results |
 
 Use concise, action-oriented labels and familiar icons. Give unfamiliar icons tooltips and place validation beside the field or action that needs attention. Let self-explanatory controls stand on their labels. [Heading styles](Client/src/index.css)
 
 ## Layout
 
-- **Mobile shell.** Design mobile first. A sticky event header sits above a fluid single-column workspace with 12px content padding. Picks, Prop Pix, Leaderboard, and Highlights sit in the fixed bottom bar. Position it above the device safe-area inset and reserve enough footer space to clear the final action.
+- **Mobile shell.** Design mobile first. A sticky event header sits above a fluid single-column workspace with 12px content padding. Pix, Prop Pix, Leaderboard, and Highlights sit in the fixed bottom bar. Position it above the device safe-area inset and reserve enough footer space to clear the final action.
 - **Desktop shell.** At 900px, a 168px sticky left rail takes over workspace navigation and includes Stats and Profile. The main column uses a maximum width of 1120px with 30px horizontal padding.
 - **Workspace context.** Keep notifications, account controls, logout, version, and admin access available without taking attention from the active event. Preserve the selected event and view in `/?event=<id>&view=picks|props|leaderboard|highlights`.
-- **Events.** Center one large poster in the horizontal snap carousel. The track runs edge to edge on phones, with neighboring posters peeking in and a 408px maximum width for the active poster. Keep the event heading and season controls above the carousel, with previous and next event controls below it. The event that settles at the center updates the workspace, and browsing keeps the carousel in view. In Picks, the Fight card link jumps to the bouts. Keep the event editor admin-only, collapsed by default, and loaded when needed.
-- **Fights.** Keep the two sides balanced and side by side. Display bouts in reverse chronological order, with the main event first and the earliest bout last. Search from the bottom for automatic targeting. On entry, focus the next open bout without a pick. When all picks are submitted and results have started, focus the next unfinished bout. If no result exists and there is no outstanding pick, start at the top of the page. Advance to the next missing pick only after a successful submission. When stats collapse, return the same card to the sticky-header boundary.
+- **Events.** Center one large poster in the horizontal snap carousel. The track runs edge to edge on phones, with neighboring posters peeking in and a 408px maximum width for the active poster. Keep the event heading and season controls above the carousel, with previous and next event controls below it. The event that settles at the center updates the workspace, and browsing keeps the carousel in view. In Pix, the Fight card link jumps to the bouts. Keep the event editor admin-only, collapsed by default, and loaded when needed.
+- **Fights.** Keep the two sides balanced and side by side. Display bouts in reverse chronological order, with the main event first and the earliest bout last. Search from the bottom for automatic targeting. On entry, focus the next open bout without a pix. When all pix are submitted and results have started, focus the next unfinished bout. If no result exists and there is no outstanding pix, start at the top of the page. Advance to the next missing pix only after a successful submission. When stats collapse, return the same card to the sticky-header boundary.
 - **Spacing.** Use the shared 4px to 32px scale for gaps and padding. Frame repeated items and focused tools and nest cards only where the information hierarchy calls for it. Keep controls, grids, and repeated tiles dimensionally stable across hover and content changes. Use stacking, wrapping, and full-width controls where useful to fit mobile. Use responsive layout constraints and shared text sizes in place of viewport-scaled type. Keep every authenticated route within the viewport and avoid a body minimum width or page-level horizontal scrolling. On branded or object-focused first views, leave enough of the next section visible. [Shell styles](Client/src/App.css) · [Event styles](Client/src/EventSelector.css) · [Fight navigation](Client/src/utils/fightNavigation.js)
 
 ## Elevation & Depth
 
-The interface is mostly flat. Dark surface steps and thin full borders separate regular buttons, fields, and cards. Soft shadows lift overlays such as the account menu, pick confirmation toast, and confirmation dialog. The sign-in form has its own shadow for separation from the dimmed fight photograph. The selected fighter's stronger color and shadow are local to that choice. [Shell styles](Client/src/App.css) · [Sign-in styles](Client/src/UserAuth.css) · [Fight styles](Client/src/Fights.css) · [Dialog styles](Client/src/components/ConfirmDialog.css)
+The interface is mostly flat. Dark surface steps and thin full borders separate regular buttons, fields, and cards. Soft shadows lift overlays such as the account menu, pix confirmation toast, and confirmation dialog. The sign-in form has its own shadow for separation from the dimmed fight photograph. The selected fighter's stronger color and shadow are local to that choice. [Shell styles](Client/src/App.css) · [Sign-in styles](Client/src/UserAuth.css) · [Fight styles](Client/src/Fights.css) · [Dialog styles](Client/src/components/ConfirmDialog.css)
 
 Use opaque or transparent fills for ordinary controls and panels. When using a gradient, keep it subtle and blend approved red, blue, black, white, and transparent colors. Keep shadows focused on separation and avoid heavy outer glows on ordinary controls.
 
@@ -213,7 +226,7 @@ Use swatches for colors, labeled switches or checkboxes for binary settings, men
 
 ### Navigation and tabs
 
-Use tabs or segmented controls for mutually exclusive views, typically with borderless styling. Workspace tabs use muted labels and a dark selected surface on mobile. Desktop rail links also accent the small icon tile for the active view. Leaderboard periods use neutral text on transparent tabs with a thin active border for state. Keep AI visibility in the footer as one persistent, labeled switch shared by Picks and all leaderboard periods. [Shell styles](Client/src/App.css) · [Leaderboard styles](Client/src/Leaderboard.css)
+Use tabs or segmented controls for mutually exclusive views, typically with borderless styling. Workspace tabs use muted labels and a dark selected surface on mobile. Desktop rail links also accent the small icon tile for the active view. Leaderboard periods use neutral text on transparent tabs with a thin active border for state. Keep AI visibility in the footer as one persistent, labeled switch shared by Pix and all leaderboard periods. [Shell styles](Client/src/App.css) · [Leaderboard styles](Client/src/Leaderboard.css)
 
 ### Event posters and badges
 
@@ -225,21 +238,23 @@ Place the UFC calendar subscription in the signed-in footer. Provide a link that
 
 The outer fight card is a dark, bordered panel that holds the bout metadata, two corner choices, and expandable stats. Local red and blue treatments identify the opponents. Selected, completed, and unavailable states have visible feedback alongside the corner colors. Match the same side ordering when showing votes and friend comparisons. Give like and dislike reminders labeled controls in expanded details, a persistent portrait badge when collapsed, and a brief one-shot portrait reaction. [Fight cards](Client/src/Fights.jsx) · [Friend comparison](Client/src/components/EventFriendComparison.jsx)
 
-Center the bout heading, weight details, and fighter names. Use gold for nicknames. Below 700px, give fight cards a 4px page inset and let portraits fill their corner columns. Cap portrait height on short screens and place portraits beside fighter details when the screen is wide enough. Align matching stat sections across both corners, including when one fighter has a longer name or a nickname. Use green with a directional icon for comparable advantages, and keep neutral measurements, ties, and missing data visually neutral. The last resolved pick for a fighter uses a separate portrait badge with a win or loss label. Portrait cues can play a brief reaction on their first visible appearance. Give the moving icon time to register before it fades, and keep its badge visible with reduced motion.
+Show the playful weight-class name first when available. Let players switch between the playful and official names using the name button. Center the bout format directly below it, using “3 Round Bout @ 170 lbs” when both values are available. Put the card position and bout status below the bout format, and show the finish method and round when recorded. Use a championship badge for title bouts and a visible Winner badge on the winning fighter.
+
+Center the bout heading, weight details, and fighter names. Use gold for nicknames. Below 700px, give fight cards a 4px page inset and let portraits fill their corner columns. Cap portrait height on short screens and place portraits beside fighter details when the screen is wide enough. Align matching stat sections across both corners, including when one fighter has a longer name or a nickname. Use green with a directional icon for comparable advantages, and keep neutral measurements, ties, and missing data visually neutral. The last resolved pix for a fighter uses a separate portrait badge with a win or loss label. Portrait cues can play a brief reaction on their first visible appearance. Give the moving icon time to register before it fades, and keep its badge visible with reduced motion.
 
 ### Leaderboard
 
-Show event point totals without a point-difference badge. Event totals start at zero. Compare standings immediately before and after the latest completed fight to show event rank movement. Keep completed event, seasonal, and all-time boards stable with refresh on entry, explicit refresh, or bounded revalidation when the view regains focus. Bring the standings into view when opening the leaderboard from workspace navigation. Keep the carousel in view when changing events from it. Give rank and points consistent columns. Let player names and badges wrap beside the avatar, and keep chosen card art behind them with enough darkening for text to stay legible. Keep streak badges and rivalry cues beside the player’s name. Starting at three consecutive correct picks, let a few embers rise from the lower corners of the player's card in short, recurring bursts. Starting at two consecutive incorrect picks, let a few snow flurries drift down from the upper corners in recurring bursts. Stop both effects when the card leaves view or the tab is hidden. Keep the corner tint and streak badge with reduced motion. [Leaderboard](Client/src/Leaderboard.jsx) · [Leaderboard styles](Client/src/Leaderboard.css)
+Show event point totals without a point-difference badge. Event totals start at zero. Compare standings immediately before and after the latest completed fight to show event rank movement. Keep completed event, seasonal, and all-time boards stable with refresh on entry, explicit refresh, or bounded revalidation when the view regains focus. Bring the standings into view when opening the leaderboard from workspace navigation. Keep the carousel in view when changing events from it. Give rank and points consistent columns. Let player names and badges wrap beside the avatar, and keep chosen card art behind them with enough darkening for text to stay legible. Keep streak badges and rivalry cues beside the player’s name. Starting at three consecutive correct pix, let a few embers rise from the lower corners of the player's card in short, recurring bursts. Starting at two consecutive incorrect pix, let a few snow flurries drift down from the upper corners in recurring bursts. Stop both effects when the card leaves view or the tab is hidden. Keep the corner tint and streak badge with reduced motion. [Leaderboard](Client/src/Leaderboard.jsx) · [Leaderboard styles](Client/src/Leaderboard.css)
 
 ### Prop Pix
 
-Bring Prop Pix into view when opened from workspace navigation. Keep the carousel in view when changing events from it. Use one bet column on phones and two on wide screens. Put the question and wager first, show answer choices directly on each card, and give the player a separate action to lock in their pick. Keep group votes in a disclosure after the player has voted. Show the outcome and personal result together in Results, and confirm before canceling a bet. [Prop Pix](Client/src/components/PropPix.jsx) · [Prop Pix styles](Client/src/components/PropPix.css)
+Bring Prop Pix into view when opened from workspace navigation. Keep the carousel in view when changing events from it. Use one bet column on phones and two on wide screens. Put the question and wager first, show answer choices directly on each card, and give the player a separate action to lock in their pix. Keep group votes in a disclosure after the player has voted. Show the outcome and personal result together in Results, and confirm before canceling a bet. [Prop Pix](Client/src/components/PropPix.jsx) · [Prop Pix styles](Client/src/components/PropPix.css)
 
 ### Avatars and player cards
 
 Player-selected colors and restrained motion belong to the avatar. Keep its connected, mouthless silhouette and restrained offset shadow. Render configurable accents above patterns in their selected colors. Use the avatar configuration and renderer as the source for supported silhouettes, patterns, expressions, colors, proportions, and motion. Let avatars stand on their own in lists. Player-card art may keep its intended background.
 
-Use a slow drift, occasional blink, and brief contextual reactions where motion adds meaning. Keep streak effects at the card perimeter. Keep pick-twin and nemesis reactions occasional and non-blocking. Reduce motion in dense lists and honor `prefers-reduced-motion` so identity and state stay legible. Keep the player-card picker compact and mobile-first, with two columns where space allows and visible cues for selected, available, and locked cards. Load card choices and unlock details when the picker opens. Apply a selection immediately and restore the prior state if saving fails. [Avatar configuration](Client/src/utils/avatarConfig.js) · [Avatar](Client/src/components/SquidAvatar.jsx) · [Avatar styles](Client/src/components/SquidAvatar.css) · [Player-card picker](Client/src/components/PlayerCardSelector.jsx)
+Use a slow drift, occasional blink, and brief contextual reactions where motion adds meaning. Keep streak effects at the card perimeter. Keep Pix twin and nemesis reactions occasional and non-blocking. Reduce motion in dense lists and honor `prefers-reduced-motion` so identity and state stay legible. Keep the player-card picker compact and mobile-first, with two columns where space allows and visible cues for selected, available, and locked cards. Load card choices and unlock details when the picker opens. Apply a selection immediately and restore the prior state if saving fails. [Avatar configuration](Client/src/utils/avatarConfig.js) · [Avatar](Client/src/components/SquidAvatar.jsx) · [Avatar styles](Client/src/components/SquidAvatar.css) · [Player-card picker](Client/src/components/PlayerCardSelector.jsx)
 
 ### Motion, imagery, and performance
 
