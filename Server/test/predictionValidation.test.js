@@ -57,7 +57,7 @@ test('rejects cancelled fights without applying a start-time cutoff', () => {
   }), {
     valid: false,
     status: 409,
-    error: 'Predictions are closed for a cancelled fight',
+    error: 'Pix are closed for a cancelled fight',
   });
 });
 
@@ -69,7 +69,7 @@ test('rejects completed fights', () => {
   }), {
     valid: false,
     status: 409,
-    error: 'Predictions are closed for a completed fight',
+    error: 'Pix are closed for a completed fight',
   });
 });
 
@@ -86,13 +86,13 @@ test('allows undo for a scheduled fight and rejects closed fight states', () => 
   }), {
     valid: false,
     status: 409,
-    error: 'Completed fight predictions cannot be removed',
+    error: 'Pix for completed fights cannot be removed',
   });
   assert.deepEqual(validatePredictionUndo({
     fightRows: scheduledFightRows.map((row) => ({ ...row, FightStatus: 'Canceled' })),
   }), {
     valid: false,
     status: 409,
-    error: 'Canceled fight predictions cannot be removed',
+    error: 'Pix for canceled fights cannot be removed',
   });
 });

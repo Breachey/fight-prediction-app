@@ -132,14 +132,12 @@ function AvatarCustomizer({ userId, value, onChange }) {
     <section className="avatar-customizer" aria-labelledby="avatar-customizer-title">
       <div className="avatar-customizer__preview-panel">
         <div className="avatar-customizer__heading-row">
-          <div>
-            <span className="avatar-customizer__eyebrow">Your avatar</span>
-            <h3 id="avatar-customizer-title" className="app-subsection-heading">Build your avatar</h3>
-          </div>
+          <h2 id="avatar-customizer-title" className="app-subsection-heading">Build your avatar</h2>
           <div className="avatar-customizer__quick-actions">
             <button
               type="button"
               className="avatar-customizer__icon-button avatar-customizer__icon-button--cursed"
+              disabled={saving}
               onClick={() => { setDraftConfig(cursedAvatarConfig()); setMessage(''); }}
               aria-label="Make avatar cursed"
               title="Make it cursed"
@@ -149,6 +147,7 @@ function AvatarCustomizer({ userId, value, onChange }) {
             <button
               type="button"
               className="avatar-customizer__icon-button"
+              disabled={saving}
               onClick={() => { setDraftConfig(randomAvatarConfig()); setMessage(''); }}
               aria-label="Randomize avatar"
               title="Randomize avatar"
@@ -164,7 +163,7 @@ function AvatarCustomizer({ userId, value, onChange }) {
           type="button"
           className="avatar-customizer__save"
           onClick={handleSave}
-          disabled={!hasChanges || saving}
+          aria-disabled={!hasChanges || saving}
         >
           <Save size={17} aria-hidden="true" />
           {saving ? 'Saving…' : 'Save avatar'}
@@ -176,7 +175,7 @@ function AvatarCustomizer({ userId, value, onChange }) {
         )}
       </div>
 
-      <div className="avatar-customizer__controls">
+      <fieldset className="avatar-customizer__controls" aria-label="Avatar settings" disabled={saving}>
         <fieldset className="avatar-customizer__group">
           <legend>Character</legend>
           <AvatarOptions
@@ -239,7 +238,7 @@ function AvatarCustomizer({ userId, value, onChange }) {
             <AvatarSlider configKey="motion" value={draftConfig.motion} onChange={chooseOption} />
           </div>
         </fieldset>
-      </div>
+      </fieldset>
     </section>
   );
 }

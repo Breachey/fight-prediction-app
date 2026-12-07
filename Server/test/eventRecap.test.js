@@ -70,7 +70,7 @@ test('builds a human-only completed-event podium and social awards', () => {
   assert.deepEqual(recap.podium.map((entry) => entry.username), ['Avery', 'Blake', 'Casey']);
   assert.equal(recap.winners[0].username, 'Avery');
   assert.equal(recap.awards.find((award) => award.id === 'biggest_upset').value, '+350');
-  assert.equal(recap.awards.find((award) => award.id === 'contrarian_call').value, '33% of picks');
+  assert.equal(recap.awards.find((award) => award.id === 'contrarian_call').value, '33% of pix');
   assert.equal(recap.awards.find((award) => award.id === 'group_bad_beat').value, '2 burned');
   assert.equal(recap.awards.find((award) => award.id === 'hot_hand').value, '3 straight');
   assert.equal(recap.awards.find((award) => award.id === 'perfect_main_card').headline, 'Avery swept the main card');
@@ -80,6 +80,11 @@ test('builds a human-only completed-event podium and social awards', () => {
   assert.equal(recap.awards.find((award) => award.id === 'winning_margin').value, '10 pts');
   assert.match(recap.share_text, /Winner: Avery — 12 pts/);
   assert.doesNotMatch(recap.share_text, /Robot/);
+  assert.deepEqual(recap.fight_replay.players.map((player) => player.username), ['Avery', 'Blake', 'Casey']);
+  assert.deepEqual(recap.fight_replay.fights.map((fight) => fight.fight_id), ['10', '11', '12']);
+  assert.deepEqual(recap.fight_replay.fights.at(-1).standings[0], {
+    user_id: '1', rank: 1, total_points: 12, fight_points: 5, rank_change: 0,
+  });
 });
 
 test('skips unsupported awards when picks or results are missing', () => {
@@ -108,4 +113,60 @@ test('keeps pending and empty events stable', () => {
   assert.deepEqual(recap.podium, []);
   assert.deepEqual(recap.awards, []);
   assert.equal(recap.participant_count, 0);
+  assert.equal(recap.fight_replay, null);
+});
+
+test('replays the recorded points and lead change on the final bout in red-blue corner order', () => {
+  const recap = buildEventRecap({
+    event: { id: 99, is_completed: true },
+    users,
+    fightRows: [...fightRows].reverse().map((row) => ({ ...row, Corner: row.FirstName })),
+    fightResults: [fightResults[2], fightResults[0], { fight_id: 11, is_completed: false }],
+    predictionResults: [
+      { fight_id: 12, user_id: 1, predicted_correctly: true, points: 6 },
+      { fight_id: 10, user_id: 1, predicted_correctly: false, points: 0 },
+      { fight_id: 12, user_id: 2, predicted_correctly: false, points: 0 },
+      { fight_id: 10, user_id: 2, predicted_correctly: true, points: 4 },
+      { fight_id: 12, user_id: 4, predicted_correctly: true, points: 8 },
+    ],
+    leaderboard: [
+      { user_id: 1, username: 'Avery', total_points: 6, correct_predictions: 1, total_predictions: 2 },
+      { user_id: 2, username: 'Blake', total_points: 4, correct_predictions: 1, total_predictions: 2 },
+      { user_id: 4, username: 'Robot', is_bot: true, total_points: 8, total_predictions: 1 },
+    ],
+  });
+
+  const { fights } = recap.fight_replay;
+  assert.deepEqual(fights.map((fight) => fight.fight_id), ['10', '12']);
+  assert.deepEqual(fights[0].standings.map((entry) => [entry.user_id, entry.total_points, entry.rank_change]), [
+    ['2', 4, 0], ['1', 0, 0],
+  ]);
+  assert.deepEqual(fights[1].standings.map((entry) => [entry.user_id, entry.total_points, entry.fight_points, entry.rank_change]), [
+    ['1', 6, 6, 1], ['2', 4, 0, -1],
+  ]);
+  assert.equal(fights[1].red_fighter, 'Red Three');
+  assert.equal(fights[1].blue_fighter, 'Blue Three');
+  assert.equal(fights[1].winner_corner, 'blue');
+  assert.equal(recap.awards.find((award) => award.id === 'final_fight_leap').value, '+1 place');
+});
+
+test('keeps the recorded neutral final bout and withholds incomplete scoring histories', () => {
+  const input = {
+    event: { id: 99, is_completed: true },
+    users,
+    fightRows,
+    fightResults: [fightResults[0], { fight_id: 12, is_completed: true, result_type: 'draw', fighter_id: 122 }],
+    predictionResults: [
+      { fight_id: 10, user_id: 1, predicted_correctly: true, points: 5 },
+      { fight_id: 12, user_id: 1, predicted_correctly: false, points: 0 },
+    ],
+    leaderboard: [{ user_id: 1, username: 'Avery', total_points: 5, total_predictions: 2 }],
+  };
+
+  const neutral = buildEventRecap(input).fight_replay.fights.at(-1);
+  assert.equal(neutral.result_type, 'draw');
+  assert.equal(neutral.winner_name, null);
+  assert.equal(neutral.standings[0].total_points, 5);
+  assert.equal(neutral.standings[0].fight_points, 0);
+  assert.equal(buildEventRecap({ ...input, predictionResults: input.predictionResults.slice(0, 1) }).fight_replay, null);
 });

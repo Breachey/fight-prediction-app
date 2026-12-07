@@ -82,7 +82,7 @@ function UserAuth({ onAuthenticate }) {
           {isSubmitting ? 'Working…' : isRegistering ? 'Create account' : 'Log in'}
         </button>
         <button className="user-auth__toggle" type="button" onClick={() => setIsRegistering((value) => !value)}>
-          {isRegistering ? 'Already have an account? Log in' : 'New to Fight Picks? Create account'}
+          {isRegistering ? 'Already have an account? Log in' : 'New to Fight Pix? Create account'}
         </button>
       </form>
     </main>

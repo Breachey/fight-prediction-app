@@ -13,10 +13,10 @@ const AVATAR_SCROLL_IDLE_MS = 160;
 const AVATAR_VISIBILITY_MARGIN = '160px 0px';
 const DENSE_AVATAR_MOBILE_QUERY = '(max-width: 768px), (pointer: coarse)';
 const LEADERBOARD_PERIODS = [
-  { id: 'event', label: 'Event', empty: 'No picks have been made on this card yet.' },
-  { id: 'season', label: 'Season', empty: 'No picks have been made this season yet.' },
-  { id: 'overall', label: 'All Time', empty: 'No picks have been made yet.' },
-  { id: '2025', label: '2025', empty: 'There are no picks from the 2025 season.' },
+  { id: 'event', label: 'Event', empty: 'No pix on this card yet.' },
+  { id: 'season', label: 'Season', empty: 'No pix this season yet.' },
+  { id: 'overall', label: 'All Time', empty: 'No pix yet.' },
+  { id: '2025', label: '2025', empty: 'No pix from the 2025 season.' },
 ];
 
 function Leaderboard({ eventId, currentUser, currentUserId, refreshToken = 0, isEventComplete = false, showAIUsers = false, focusKey }) {
@@ -451,7 +451,7 @@ function Leaderboard({ eventId, currentUser, currentUserId, refreshToken = 0, is
         {isRefreshing && <span className="sr-only" role="status">Refreshing standings…</span>}
         {board?.error && (
           <div className="leaderboard-state leaderboard-state--error" role="alert">
-            <span>{board.data ? 'Couldn’t update the standings. Showing the last loaded picks.' : 'Couldn’t load the standings.'}</span>
+            <span>{board.data ? 'Couldn’t update the standings. Showing the last loaded standings.' : 'Couldn’t load the standings.'}</span>
             <button type="button" onClick={handleManualRefresh} disabled={isRefreshing}>Try again</button>
           </div>
         )}
@@ -488,7 +488,7 @@ function Leaderboard({ eventId, currentUser, currentUserId, refreshToken = 0, is
           </>
         ) : (
           <p className="leaderboard-state" role="status">
-            {board.data.length ? 'No human picks in this period yet.' : period.empty}
+            {board.data.length ? 'No human pix in this period yet.' : period.empty}
           </p>
         ))}
       </div>
@@ -508,14 +508,14 @@ function Leaderboard({ eventId, currentUser, currentUserId, refreshToken = 0, is
       <details className="leaderboard-points-explainer">
         <summary>How the points work <ChevronDown size={16} aria-hidden="true" /></summary>
         <ul>
-          <li>Only correct picks earn points.</li>
+          <li>Only correct pix earn points.</li>
           <li>A correct favorite at <code>-200</code> earns <code>2</code> points.</li>
           <li>A correct underdog at <code>+150</code> earns <code>3</code> points.</li>
-          <li>When odds are missing, a correct pick earns <code>1</code> point.</li>
-          <li>Earn <code>+1</code> after 3 straight correct picks and another <code>+1</code> after 5 in the same event.</li>
+          <li>When odds are missing, a correct pix earns <code>1</code> point.</li>
+          <li>Earn <code>+1</code> after 3 straight correct pix and another <code>+1</code> after 5 in the same event.</li>
           <li>A perfect main card earns an extra <code>+2</code> points.</li>
         </ul>
-        <p>Your total includes points from correct picks and any event bonuses.</p>
+        <p>Your total includes points from correct pix and any event bonuses.</p>
       </details>
     </section>
   );
@@ -619,11 +619,11 @@ function LeaderboardCard({ entry, index, isCurrentUser, isPickTwin, isNemesis, s
           </span>
         )}
         <div className="leaderboard-card__record">
-          <span title="Correct picks">
-            {entry.correct_predictions}/{entry.total_predictions}<span className="sr-only"> correct picks</span>
+          <span title="Correct pix">
+            {entry.correct_predictions}/{entry.total_predictions}<span className="sr-only"> correct pix</span>
           </span>
           {Number.isFinite(accuracy) && (
-            <span title="Pick accuracy">{Math.round(accuracy)}%<span className="sr-only"> accuracy</span></span>
+            <span title="Pix accuracy">{Math.round(accuracy)}%<span className="sr-only"> accuracy</span></span>
           )}
         </div>
       </div>

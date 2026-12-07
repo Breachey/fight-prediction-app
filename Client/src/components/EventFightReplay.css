@@ -1,0 +1,203 @@
+.fight-replay {
+  display: grid;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  margin-top: var(--spacing-xl);
+}
+
+.fight-replay__panel {
+  display: grid;
+  gap: var(--spacing-md);
+  min-width: 0;
+  padding: var(--spacing-md);
+  border: 1px solid var(--recap-line);
+  border-radius: var(--radius-sm);
+  background: var(--recap-panel);
+}
+
+.fight-replay__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  color: var(--recap-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.fight-replay__controls button {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.fight-replay__controls button[aria-disabled='true'] {
+  border-color: var(--glass-button-border);
+  background: #1a181b;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fight-replay__matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--spacing-sm);
+  text-align: center;
+}
+
+.fight-replay__corner {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  padding: var(--spacing-sm);
+  border: 1px solid rgba(var(--replay-corner), 0.6);
+  border-radius: var(--radius-sm);
+  background: rgba(var(--replay-corner), 0.1);
+}
+
+.fight-replay__corner--red { --replay-corner: 233, 23, 13; }
+.fight-replay__corner--blue { --replay-corner: 43, 49, 178; }
+.fight-replay__corner.is-winner {
+  border-color: rgb(var(--replay-corner));
+  background: rgba(var(--replay-corner), 0.2);
+}
+
+.fight-replay__corner strong {
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.fight-replay__corner-label,
+.fight-replay__versus {
+  color: var(--recap-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 650;
+}
+
+.fight-replay__versus { align-self: center; }
+
+.fight-replay__winner {
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-white);
+  color: var(--color-black);
+  font-size: var(--font-size-xs);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.fight-replay__result {
+  display: grid;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.fight-replay__summary { min-width: 0; }
+.fight-replay__summary strong { font-size: var(--font-size-base); font-weight: 800; }
+.fight-replay__summary p {
+  margin: var(--spacing-xs) 0 0;
+  color: var(--recap-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.fight-replay__summary p span {
+  color: var(--color-white);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fight-replay__reveal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  min-width: 8.5rem;
+  min-height: 44px;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-color: rgba(249, 158, 173, 0.42);
+  background: rgba(249, 158, 173, 0.1);
+  font-size: var(--font-size-sm);
+  font-weight: 750;
+}
+
+.fight-replay__reveal:hover,
+.fight-replay__reveal:active {
+  border-color: var(--color-pink);
+  background: rgba(249, 158, 173, 0.16);
+}
+
+.fight-replay__reveal svg { flex: none; }
+.fight-replay__leaderboard { min-width: 0; font-variant-numeric: tabular-nums; }
+
+.fight-replay__columns,
+.fight-replay__standing {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  padding: var(--spacing-sm) var(--spacing-xs);
+}
+
+.fight-replay__columns {
+  color: var(--recap-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.fight-replay__columns > :last-child { text-align: right; }
+
+.fight-replay__standings {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--recap-line);
+  list-style: none;
+}
+
+.fight-replay__standing {
+  min-height: 48px;
+  border-bottom: 1px solid var(--recap-line);
+  background: var(--recap-panel);
+  font-size: var(--font-size-sm);
+}
+
+.fight-replay__standing:last-child { border-bottom-color: transparent; }
+.fight-replay__rank { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs); }
+.fight-replay__rank-change {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-pink);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.fight-replay__player { display: flex; align-items: center; gap: var(--spacing-xs); min-width: 0; }
+.fight-replay__player > span { flex: 0 0 24px; width: 24px; aspect-ratio: 1; }
+
+.fight-replay__points { display: flex; flex-direction: column; align-items: flex-end; }
+.fight-replay__points small { color: var(--recap-muted); font-size: var(--font-size-xs); }
+
+@media (min-width: 720px) {
+  .fight-replay__panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--spacing-lg);
+    padding: var(--spacing-lg);
+  }
+
+  .fight-replay__controls,
+  .fight-replay__matchup,
+  .fight-replay__result { grid-column: 1; }
+  .fight-replay__result { grid-template-columns: minmax(0, 1fr) 8.5rem; gap: var(--spacing-md); }
+  .fight-replay__leaderboard { grid-column: 2; grid-row: 1 / span 3; }
+}

@@ -8,7 +8,7 @@ function SplashScreen() {
       <div className="splash-content">
         <img 
           src={logo}
-          alt="Fight Picks Logo"
+          alt="Fight Pix Logo"
           className="splash-logo"
         />
         <div className="loading-bar">

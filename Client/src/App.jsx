@@ -285,7 +285,7 @@ function App() {
         <div className="auth-shell">
           <header className="header header--auth">
             <Link to="/">
-              <img src={logo} alt="Fight Picks Logo" className="logo" width="400" height="400" />
+              <img src={logo} alt="Fight Pix Logo" className="logo" width="400" height="400" />
             </Link>
           </header>
           <UserAuth onAuthenticate={handleAuthentication} />
@@ -303,11 +303,11 @@ function App() {
   return (
     <div className="app app--authenticated">
       <aside className="desktop-rail" aria-label="Primary navigation">
-        <Link to={`/?event=${selectedEventId || ''}&view=picks`} className="desktop-rail__brand" aria-label="Fight Picks home">
+        <Link to={`/?event=${selectedEventId || ''}&view=picks`} className="desktop-rail__brand" aria-label="Fight Pix home">
           <img src={logo} alt="" width="400" height="400" />
         </Link>
         <nav className="desktop-rail__nav">
-          <Link className={isMainPage && activeWorkspaceView === 'picks' ? 'is-active' : ''} to={`/?event=${selectedEventId || ''}&view=picks`}><span>P</span>Picks</Link>
+          <Link className={isMainPage && activeWorkspaceView === 'picks' ? 'is-active' : ''} to={`/?event=${selectedEventId || ''}&view=picks`}><span aria-hidden="true">P</span>Pix</Link>
           <Link className={isMainPage && activeWorkspaceView === 'props' ? 'is-active' : ''} to={`/?event=${selectedEventId || ''}&view=props`}><span>B</span>Prop Pix</Link>
           <Link className={isMainPage && activeWorkspaceView === 'leaderboard' ? 'is-active' : ''} to={`/?event=${selectedEventId || ''}&view=leaderboard`}><span>L</span>Leaderboard</Link>
           <Link className={isMainPage && activeWorkspaceView === 'highlights' ? 'is-active' : ''} to={`/?event=${selectedEventId || ''}&view=highlights`}><span>H</span>Highlights</Link>
@@ -318,10 +318,10 @@ function App() {
       </aside>
       <header className="header app-header">
         <Link to={`/?event=${selectedEventId || ''}&view=picks`} className="mobile-brand">
-          <img src={logo} alt="Fight Picks" className="logo" width="400" height="400" />
+          <img src={logo} alt="Fight Pix" className="logo" width="400" height="400" />
         </Link>
         <div className="app-header__context">
-          <span>{isMainPage ? selectedEvent?.name || 'Fight Picks' : 'Fight Picks'}</span>
+          <span>{isMainPage ? selectedEvent?.name || 'Fight Pix' : 'Fight Pix'}</span>
           <small>{user.username}</small>
         </div>
         <div className="app-header-actions">
@@ -366,7 +366,7 @@ function App() {
       {isMainPage && (
         <nav className="workspace-tabs" aria-label="Event workspace">
           {[
-            ['picks', 'Picks'],
+            ['picks', 'Pix'],
             ['props', 'Prop Pix'],
             ['leaderboard', 'Leaderboard'],
             ['highlights', 'Highlights'],
@@ -429,6 +429,7 @@ function App() {
               {activeWorkspaceView === 'highlights' && <div className="section highlights-section workspace-view">
                 <EventHighlights
                   eventId={selectedEventId}
+                  focusKey={workspaceFocusKey}
                   isEventComplete={Boolean(
                     selectedEvent?.is_completed && String(selectedEvent.id) === String(selectedEventId)
                   )}

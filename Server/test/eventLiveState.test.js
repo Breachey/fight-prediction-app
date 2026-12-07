@@ -62,3 +62,15 @@ test('reports resolution from completed and cancelled fight state', () => {
   assert.equal(fullyResolved.completed_fight_count, 1);
   assert.equal(fullyResolved.canceled_fight_count, 1);
 });
+
+test('changes the result revision when finish details are edited without changing the winner', () => {
+  const result = { fight_id: 10, fighter_id: 101, is_completed: true, result_type: 'winner' };
+  const before = buildEventLiveState({ cardRows, resultRows: [result] });
+  const after = buildEventLiveState({
+    cardRows,
+    resultRows: [{ ...result, finish_method: 'KO/TKO', finish_round: 2 }],
+  });
+
+  assert.notEqual(before.result_revision, after.result_revision);
+  assert.equal(before.completed_fight_count, after.completed_fight_count);
+});

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-05T04:40:52Z",
-  "title": "Fight Picks Design System",
+  "generatedAt": "2026-12-05T23:10:29Z",
+  "title": "Fight Pix Design System",
   "extensions": {
     "colorMeta": {
       "primary": {
@@ -182,7 +182,11 @@
       },
       "fight-display": {
         "displayName": "Fight card display",
-        "purpose": "Gold fighter nicknames and playful weight-class names."
+        "purpose": "Gold fighter nicknames."
+      },
+      "fight-weight-alias": {
+        "displayName": "Fight weight alias",
+        "purpose": "Playful weight-class names in uppercase."
       }
     },
     "shadows": [
@@ -194,7 +198,7 @@
       {
         "name": "pick-confirmation",
         "value": "0 14px 34px rgba(0, 0, 0, 0.42)",
-        "purpose": "Lifts the current pick feedback above the fight list."
+        "purpose": "Lifts the current pix feedback above the fight list."
       },
       {
         "name": "dialog",
@@ -214,6 +218,16 @@
         "purpose": "Fades surface, border, and text states."
       },
       {
+        "name": "fighter-portrait-reaction",
+        "value": "1250ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Plays the portrait reaction once and keeps the badge visible when reduced motion is enabled."
+      },
+      {
+        "name": "leaderboard-streak-cycle",
+        "value": "3600ms linear",
+        "purpose": "Repeats ember or flurry bursts while the player card is visible and motion is enabled."
+      },
+      {
         "name": "reduced-motion",
         "value": "0.01ms",
         "purpose": "Reduces shared transition and animation durations when requested."
@@ -229,12 +243,20 @@
         "value": "520px"
       },
       {
-        "name": "wide-event-poster",
+        "name": "prop-pix-inline-form-fields",
+        "value": "620px"
+      },
+      {
+        "name": "wide-posters-and-fighter-details",
         "value": "700px"
       },
       {
         "name": "desktop-shell",
         "value": "900px"
+      },
+      {
+        "name": "prop-pix-two-column-list",
+        "value": "950px"
       }
     ]
   },
@@ -259,9 +281,9 @@
       "name": "Calendar action",
       "kind": "button",
       "refersTo": "button-calendar",
-      "description": "Action in the footer for subscribing to the complete UFC schedule.",
-      "html": "<button type=\"button\" class=\"ds-calendar-button\"><svg aria-hidden=\"true\" width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 2v4m8-4v4M3 10h18m-7 8h6m-3-3v6\"/><path d=\"M21 12V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7\"/></svg>Subscribe to UFC calendar</button>",
-      "css": ".ds-calendar-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid rgba(252,251,253,.25); border-radius: var(--radius-xs, 4px); background: var(--color-black, #050000); color: var(--color-white, #fcfbfd); font: inherit; font-size: .85rem; cursor: pointer; transition: background-color 150ms ease; } .ds-calendar-button svg { flex-shrink: 0; } .ds-calendar-button:hover:not(:disabled), .ds-calendar-button:active:not(:disabled) { background: rgba(252,251,253,.1); } .ds-calendar-button:disabled { opacity: .5; cursor: default; } .ds-calendar-button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-calendar-button { transition-duration: 0.01ms; } }"
+      "description": "The black footer action for opening the UFC subscription in a calendar app.",
+      "html": "<button type=\"button\" class=\"ds-calendar-button\">Open calendar app</button>",
+      "css": ".ds-calendar-button { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: var(--spacing-sm, 8px) var(--spacing-md, 12px); border: 1px solid rgba(252,251,253,.24); border-radius: var(--radius-xs, 4px); background: var(--color-black, #050000); color: var(--color-white, #fcfbfd); font: inherit; font-size: var(--font-size-xs, .75rem); cursor: pointer; transition: background-color 150ms ease; } .ds-calendar-button:hover:not(:disabled) { background: var(--color-bg-tertiary, #171518); } .ds-calendar-button:active:not(:disabled) { background: #111012; } .ds-calendar-button:disabled { opacity: .5; cursor: not-allowed; } .ds-calendar-button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-calendar-button { transition-duration: .01ms; } }"
     },
     {
       "name": "Phone number field",
@@ -276,32 +298,39 @@
       "kind": "nav",
       "refersTo": "workspace-tab-active",
       "description": "Four equal-width destinations with a restrained selected surface.",
-      "html": "<nav class=\"ds-workspace-tabs\" aria-label=\"Event workspace\"><button type=\"button\" aria-current=\"page\">Picks</button><button type=\"button\">Prop Pix</button><button type=\"button\">Leaderboard</button><button type=\"button\">Highlights</button></nav>",
-      "css": ".ds-workspace-tabs { container-type: inline-size; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 6px 8px; border-top: 1px solid rgba(252,251,253,.14); background: rgba(5,0,0,.98); box-shadow: 0 -8px 22px rgba(0,0,0,.28); } .ds-workspace-tabs button { min-width: 0; min-height: 38px; padding: 7px 4px; overflow: hidden; border: 0; border-radius: var(--radius-sm, 8px); background: transparent; color: rgba(252,251,253,.58); font: inherit; font-size: .82rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; } .ds-workspace-tabs button:hover, .ds-workspace-tabs button:active, .ds-workspace-tabs button[aria-current=page] { background: #1b191c; color: var(--color-white, #fcfbfd); } @container (max-width: 354px) { .ds-workspace-tabs button { padding-inline: 2px; font-size: .7rem; } } @container (max-width: 315px) { .ds-workspace-tabs button { padding-inline: 0; font-size: .68rem; letter-spacing: -.01em; } } @container (max-width: 285px) { .ds-workspace-tabs button { white-space: normal; overflow-wrap: anywhere; } } .ds-workspace-tabs button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; }"
+      "html": "<nav class=\"ds-workspace-tabs\" aria-label=\"Event workspace\"><button type=\"button\" aria-current=\"page\">Pix</button><button type=\"button\">Prop Pix</button><button type=\"button\">Leaderboard</button><button type=\"button\">Highlights</button></nav>",
+      "css": ".ds-workspace-tabs { container-type: inline-size; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 6px 8px; border-top: 1px solid rgba(252,251,253,.14); background: rgba(5,0,0,.98); box-shadow: 0 -8px 22px rgba(0,0,0,.28); } .ds-workspace-tabs button { min-width: 0; min-height: 38px; padding: 7px 4px; overflow: hidden; border: 0; border-radius: var(--radius-sm, 8px); background: transparent; color: rgba(252,251,253,.58); font: inherit; font-size: .82rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; } .ds-workspace-tabs button:hover, .ds-workspace-tabs button:active, .ds-workspace-tabs button[aria-current=page] { background: #1b191c; color: var(--color-white, #fcfbfd); } @container (max-width: 354px) { .ds-workspace-tabs button { padding-inline: 2px; font-size: .7rem; } } @container (max-width: 315px) { .ds-workspace-tabs button { padding-inline: 0; font-size: .68rem; letter-spacing: -.01em; } } @container (max-width: 285px) { .ds-workspace-tabs button { font-size: clamp(.5rem, 3.4cqw, .625rem); letter-spacing: -.015em; } } @container (max-width: 205px) { .ds-workspace-tabs button { white-space: normal; overflow-wrap: anywhere; } } .ds-workspace-tabs button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; }"
     },
     {
-      "name": "Poster status",
+      "name": "Selected poster status",
       "kind": "chip",
       "refersTo": "event-status",
-      "description": "Short status label in the metadata over the poster fade.",
-      "html": "<span class=\"ds-poster-status\">Coming Soon</span>",
-      "css": ".ds-poster-status { display: inline-flex; align-items: center; color: var(--color-pink, #f99ead); font-size: .75rem; font-weight: 700; line-height: 1.2; }"
+      "description": "The selected poster shows its status with a checkmark.",
+      "html": "<span class=\"ds-poster-status\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m20 6-11 11-5-5\"/></svg>Coming soon</span>",
+      "css": ".ds-poster-status { display: inline-flex; align-items: center; gap: var(--spacing-xs, 4px); color: var(--color-pink, #f99ead); font-size: var(--font-size-xs, .75rem); font-weight: 700; }"
     },
     {
       "name": "Text-only event tile",
       "kind": "card",
       "refersTo": "event-poster",
       "description": "Full-size event poster fallback with the same status, name, and schedule metadata.",
-      "html": "<button type=\"button\" class=\"ds-event-tile\" aria-pressed=\"true\"><span class=\"ds-event-status\">Upcoming</span><strong>UFC Fight Night</strong><span>December 5, 2026</span><span>Location TBD</span></button>",
-      "css": ".ds-event-tile { box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; width: min(100%,408px); min-height: clamp(360px,66svh,552px); padding: 16px; border: 2px solid var(--color-pink,#f99ead); border-radius: var(--radius-xl,16px); background: var(--color-bg-tertiary,#171518); color: var(--color-white,#fcfbfd); font: inherit; text-align: left; cursor: pointer; } .ds-event-tile strong { font-size: 1.25rem; line-height: 1.12; font-weight: 780; } .ds-event-tile span { color: rgba(252,251,253,.86); font-size: .75rem; line-height: 1.45; } .ds-event-tile .ds-event-status { color: var(--color-pink,#f99ead); font-weight: 700; } .ds-event-tile:focus-visible { outline: 2px solid var(--color-white,#fcfbfd); outline-offset: -5px; }"
+      "html": "<button type=\"button\" class=\"ds-event-tile\" aria-pressed=\"true\"><span class=\"ds-event-status\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m20 6-11 11-5-5\"/></svg>Upcoming</span><strong>UFC Fight Night</strong><span>December 5, 2026</span><span>Location TBD</span></button>",
+      "css": ".ds-event-tile { box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; width: min(100%,408px); min-height: clamp(360px,66svh,552px); padding: 16px; border: 2px solid var(--color-pink,#f99ead); border-radius: var(--radius-xl,16px); background: var(--color-bg-tertiary,#171518); color: var(--color-white,#fcfbfd); font: inherit; text-align: left; cursor: pointer; } .ds-event-tile strong { font-size: 1.25rem; line-height: 1.12; font-weight: 780; } .ds-event-tile span { color: rgba(252,251,253,.86); font-size: .75rem; line-height: 1.45; } .ds-event-tile .ds-event-status { display: inline-flex; align-items: center; gap: var(--spacing-xs, 4px); color: var(--color-pink,#f99ead); font-weight: 700; } .ds-event-tile:focus-visible { outline: 2px solid var(--color-white,#fcfbfd); outline-offset: -5px; }"
     },
     {
       "name": "Fight card",
       "kind": "card",
       "refersTo": "fight-card",
-      "description": "Outer fight panel with bout metadata and labeled corner choices in left-to-right order.",
-      "html": "<article class=\"ds-fight-card\"><div class=\"ds-fight-meta\"><strong>Main Event</strong><span>Lightweight</span></div><div class=\"ds-fight-corners\"><button type=\"button\" class=\"ds-fight-red\">Red corner</button><span aria-hidden=\"true\">VS</span><button type=\"button\" class=\"ds-fight-blue\">Blue corner</button></div></article>",
-      "css": ".ds-fight-card { padding: 14px; border: 1px solid rgba(252,251,253,.13); border-radius: var(--radius-sm, 8px); background: #111012; color: var(--color-white, #fcfbfd); } .ds-fight-meta { display: grid; gap: 4px; padding: 12px; margin-bottom: 16px; border: 1px solid rgba(255,255,255,.2); border-radius: var(--radius-sm, 8px); background: rgba(255,255,255,.08); text-align: center; text-transform: uppercase; } .ds-fight-meta span { color: rgba(252,251,253,.75); font-size: .8rem; } .ds-fight-corners { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; } .ds-fight-corners button { min-height: 44px; padding: 8px; border-radius: var(--radius-xl, 16px); color: inherit; font: inherit; cursor: pointer; } .ds-fight-red { border: 2px solid rgba(233,23,13,.4); background: rgba(233,23,13,.15); } .ds-fight-blue { border: 2px solid rgba(43,49,178,.4); background: rgba(43,49,178,.15); } .ds-fight-red:hover, .ds-fight-red:active { border-color: rgba(233,23,13,.6); background: rgba(233,23,13,.25); } .ds-fight-blue:hover, .ds-fight-blue:active { border-color: rgba(43,49,178,.6); background: rgba(43,49,178,.25); } .ds-fight-corners button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; }"
+      "description": "Switchable weight-class name above the scheduled rounds and weight, card position, and bout status.",
+      "html": "<article class=\"ds-fight-card\"><header class=\"ds-fight-meta\"><details class=\"ds-fight-weight\"><summary><span class=\"ds-weight-alias\">Jockweight</span><span class=\"ds-weight-official\">Welterweight</span><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 3 4 7l4 4M4 7h16m-4 6 4 4-4 4m4-4H4\"/></svg></summary></details><p class=\"ds-fight-format\">3 Round Bout @ 170 lbs</p><div class=\"ds-fight-summary\"><strong>Main Card</strong><span>Pix open</span></div></header><div class=\"ds-fight-corners\"><div class=\"ds-fight-corner ds-fight-red\"><button type=\"button\" aria-pressed=\"false\">Red corner</button></div><span class=\"ds-fight-versus\" aria-hidden=\"true\">VS</span><div class=\"ds-fight-corner ds-fight-blue\"><button type=\"button\" aria-pressed=\"false\">Blue corner</button></div></div></article>",
+      "css": ".ds-fight-card { min-width: 0; padding: var(--spacing-md, 12px); border: 1px solid rgba(252,251,253,.13); border-radius: var(--radius-sm, 8px); background: #111012; color: var(--color-white, #fcfbfd); } .ds-fight-meta { display: grid; justify-items: center; gap: var(--spacing-sm, 8px); margin-bottom: var(--spacing-sm, 8px); padding-block: var(--spacing-md, 12px); text-align: center; } .ds-fight-weight { min-width: 0; max-width: 100%; } .ds-fight-weight summary { display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-sm, 8px); box-sizing: border-box; min-height: 44px; max-width: 100%; padding: var(--spacing-xs, 4px) var(--spacing-sm, 8px); border-radius: var(--radius-sm, 8px); list-style: none; cursor: pointer; } .ds-fight-weight summary::-webkit-details-marker { display: none; } .ds-fight-weight summary:is(:hover, :active) { background: rgba(252,251,253,.06); } .ds-fight-weight summary:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; } .ds-fight-weight svg { flex: none; color: rgba(252,251,253,.72); } .ds-weight-alias { font-family: 'Barlow Condensed', var(--font-family, sans-serif); font-size: 1.6875rem; font-weight: 800; line-height: 1; letter-spacing: .015em; text-transform: uppercase; overflow-wrap: anywhere; } .ds-weight-official { font-size: var(--font-size-lg, 1.125rem); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; } .ds-fight-weight[open] .ds-weight-alias, .ds-fight-weight:not([open]) .ds-weight-official { display: none; } .ds-fight-format { margin: calc(var(--spacing-xs, 4px) * -1) 0 0; color: rgba(252,251,253,.72); font-size: var(--font-size-sm, .875rem); line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .ds-fight-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--spacing-xs, 4px) var(--spacing-sm, 8px); font-size: var(--font-size-xs, .75rem); } .ds-fight-summary span { padding: 2px 6px; border: 1px solid rgba(252, 251, 253, .18); border-radius: var(--radius-xs, 4px); color: rgba(252, 251, 253, .72); font-weight: 650; } .ds-fight-corners { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: var(--spacing-xs, 4px); } .ds-fight-corner { display: flex; min-width: 0; border: 1px solid rgba(var(--ds-corner),.6); border-radius: var(--radius-sm, 8px); background: rgba(var(--ds-corner),.08); } .ds-fight-red { --ds-corner: 233,23,13; } .ds-fight-blue { --ds-corner: 43,49,178; } .ds-fight-versus { align-self: center; color: rgba(252,251,253,.65); font-size: var(--font-size-xs, .75rem); font-weight: 650; } .ds-fight-corner button { width: 100%; min-width: 0; padding: var(--spacing-sm, 8px); border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; font-size: var(--font-size-sm, .875rem); font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; cursor: pointer; } .ds-fight-corner button:hover:not(:disabled) { background: rgba(var(--ds-corner),.14); } .ds-fight-corner:has(button[aria-pressed=true]) { border-color: rgba(var(--ds-corner),1); background: rgba(var(--ds-corner),.18); } .ds-fight-corner button:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: -3px; } .ds-fight-corner button:disabled { cursor: default; } @media (max-width: 699px) { .ds-fight-card { padding: var(--spacing-sm, 8px) var(--spacing-xs, 4px); } } @media (min-width: 700px) { .ds-fight-corners { gap: var(--spacing-sm, 8px); } .ds-fight-corner button { font-size: var(--font-size-base, 1rem); } }"
+    },
+    {
+      "name": "Prop Pix bet",
+      "kind": "card",
+      "description": "A question and wager with answer choices and a separate lock-in action.",
+      "html": "<article class=\"ds-prop-bet\" aria-labelledby=\"ds-prop-question\"><header class=\"ds-prop-header\"><div class=\"ds-prop-topline\"><span class=\"ds-prop-status\">Open</span><strong><span>Wager</span> Bragging rights</strong></div><h3 id=\"ds-prop-question\">Will the main event go the distance?</h3></header><fieldset class=\"ds-prop-options\"><legend>Your pix</legend><div class=\"ds-prop-choices\"><label class=\"ds-prop-choice\"><input type=\"radio\" name=\"ds-prop-pick\" checked>Yes</label><label class=\"ds-prop-choice\"><input type=\"radio\" name=\"ds-prop-pick\">No</label></div></fieldset><button type=\"button\" class=\"ds-prop-lock\">Lock in pix</button></article>",
+      "css": ".ds-prop-bet { --ds-prop-border: rgba(252,251,253,.15); display: grid; gap: var(--spacing-md, 12px); min-width: 0; padding: var(--spacing-lg, 16px); border: 1px solid var(--ds-prop-border); border-radius: var(--radius-lg, 12px); background: #111012; color: var(--color-white, #fcfbfd); overflow-wrap: anywhere; } .ds-prop-header { display: grid; gap: var(--spacing-xs, 4px); } .ds-prop-header h3 { margin: var(--spacing-xs, 4px) 0 0; color: inherit; font-size: var(--font-size-lg, 1.125rem); line-height: 1.25; } .ds-prop-topline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-xs, 4px) var(--spacing-sm, 8px); font-size: var(--font-size-xs, .75rem); } .ds-prop-topline strong span { color: rgba(252,251,253,.72); font-weight: 500; } .ds-prop-status { padding: 3px 6px; border: 1px solid var(--ds-prop-border); border-radius: var(--radius-xs, 4px); font-weight: 650; } .ds-prop-options { min-width: 0; margin: 0; padding: 0; border: 0; } .ds-prop-options legend { margin-bottom: var(--spacing-sm, 8px); padding: 0; font-size: var(--font-size-xs, .75rem); font-weight: 700; } .ds-prop-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,112px),1fr)); gap: var(--spacing-sm, 8px); } .ds-prop-choice { box-sizing: border-box; display: flex; align-items: center; gap: var(--spacing-sm, 8px); min-width: 0; min-height: 44px; padding: var(--spacing-sm, 8px) var(--spacing-md, 12px); border: 1px solid var(--ds-prop-border); border-radius: var(--radius-sm, 8px); background: var(--color-bg-tertiary, #171518); font-size: var(--font-size-sm, .875rem); font-weight: 650; cursor: pointer; } .ds-prop-choice input { flex: 0 0 auto; margin: 0; accent-color: var(--color-pink, #f99ead); } .ds-prop-choice:has(:checked) { border-color: var(--color-pink, #f99ead); background: rgba(249,158,173,.1); } .ds-prop-choice:has(:focus-visible), .ds-prop-lock:focus-visible { outline: 2px solid var(--color-pink, #f99ead); outline-offset: 2px; } .ds-prop-choice input:focus-visible { outline: 0; } .ds-prop-choice:has(:disabled) { opacity: .68; cursor: default; } .ds-prop-lock { justify-self: start; min-height: 44px; max-width: 100%; padding: var(--spacing-sm, 8px) var(--spacing-md, 12px); border: 1px solid var(--color-white, #fcfbfd); border-radius: var(--radius-sm, 8px); background: var(--color-white, #fcfbfd); color: var(--color-black, #050000); font: inherit; font-size: var(--font-size-sm, .875rem); font-weight: 700; line-height: 1.25; cursor: pointer; } .ds-prop-lock:hover:not(:disabled), .ds-prop-lock:active:not(:disabled) { border-color: var(--color-pink, #f99ead); background: var(--color-pink, #f99ead); } .ds-prop-lock:disabled { border-color: var(--ds-prop-border); background: var(--color-bg-tertiary, #171518); color: rgba(252,251,253,.72); cursor: not-allowed; }"
     },
     {
       "name": "Confirmation dialog",
@@ -313,13 +342,18 @@
   ],
   "narrative": {
     "northStar": "Focused event workspace",
-    "overview": "Fight Picks is bold, competitive, and easy to scan. The active event stays in view while players move between making picks, comparing standings, and reviewing highlights. Compact navigation and stable cards make repeated actions predictable during a fight night.\n\nThe logo, event posters, fighter imagery, player cards, and custom avatars carry the personality. The dark shell uses clear text, progressive disclosure, and immediate feedback so names, picks, and results stand out.",
+    "overview": "Fight Pix is bold, competitive, and easy to scan. The active event stays in view while players move between making pix, comparing standings, and reviewing highlights. Compact navigation and stable cards make repeated actions predictable during a fight night.\n\nThe logo, event posters, fighter imagery, player cards, and custom avatars carry the personality. The dark shell uses clear text, progressive disclosure, and immediate feedback so names, pix, and results stand out.",
     "keyCharacteristics": [
       "Dark, high-contrast surfaces with compact controls and visible states.",
       "Red on the left and blue on the right throughout two-sided comparisons.",
       "Full poster artwork, readable fight cards, and a distinct avatar and player-card layer."
     ],
     "rules": [
+      {
+        "name": "Pix naming",
+        "body": "Use Fight Pix for the product, Pix for the prediction tab, and pix for saved choices in sentences. Apply the same wording to accessibility labels and server-generated copy.",
+        "section": "naming-and-copy"
+      },
       {
         "name": "The Red-Left, Blue-Right Rule",
         "body": "Keep fighter one and red-corner content on the left and fighter two and blue-corner content on the right. Apply the same ordering to opposing vote columns and comparison lanes at every width. Pair color with labels, icons, position, or visible selection state.",

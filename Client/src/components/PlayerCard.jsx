@@ -16,15 +16,10 @@ function PlayerCard({ username, playercard, avatarConfig, size = 'medium', isCur
   const cardCategory = playercard?.category || 'basic';
   const usesDenseAvatarMotion = size !== 'large';
 
-  // Fallback background (gradient)
-  const fallbackBg = 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 55%, #ef4444 100%)';
-
   return (
     <div
       className={`playercard-root playercard-size-${size} playercard-category-${cardCategory}${isCurrentUser ? ' playercard-current-user' : ''}`}
-      style={{
-        background: bgUrl ? `url('${bgUrl}') center/cover no-repeat` : fallbackBg,
-      }}
+      style={bgUrl ? { background: `url('${bgUrl}') center/cover no-repeat` } : undefined}
       title={cardName}
     >
       {avatarConfig !== undefined && (

@@ -77,7 +77,7 @@ class AutomationEmailReportTests(unittest.TestCase):
         self.assertIn("Poster warning: 1326: Tapology unavailable", body)
         self.assertEqual(
             build_html_report(report, "success", "").count(
-                "Fight Picks scrape automation report"
+                "Fight Pix scrape automation report"
             ),
             1,
         )

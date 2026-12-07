@@ -90,7 +90,7 @@ def build_subject(report: Dict, workflow_outcome: str) -> str:
         prefix = "Scrape complete"
 
     event_label = ", ".join(event_names[:2]) if event_names else "Fight-card automation"
-    return f"[Fight Picks] {prefix}: {event_label}"
+    return f"[Fight Pix] {prefix}: {event_label}"
 
 
 def format_fighters(fighters: List[Dict]) -> str:
@@ -211,7 +211,7 @@ def result_lines(result: Dict) -> List[str]:
 
 def build_text_report(report: Dict, workflow_outcome: str, run_url: str) -> str:
     lines = [
-        "Fight Picks scrape automation report",
+        "Fight Pix scrape automation report",
         "",
         f"Workflow outcome: {workflow_outcome or 'unknown'}",
         f"Report status: {report.get('status') or 'unknown'}",
@@ -244,10 +244,10 @@ def build_text_report(report: Dict, workflow_outcome: str, run_url: str) -> str:
 
 def build_html_report(report: Dict, workflow_outcome: str, run_url: str) -> str:
     text_report = build_text_report(report, workflow_outcome, run_url)
-    report_body = text_report.removeprefix("Fight Picks scrape automation report\n\n")
+    report_body = text_report.removeprefix("Fight Pix scrape automation report\n\n")
     return (
         "<!doctype html><html><body style=\"font-family:Arial,sans-serif;color:#202124\">"
-        "<h2>Fight Picks scrape automation report</h2>"
+        "<h2>Fight Pix scrape automation report</h2>"
         f"<pre style=\"white-space:pre-wrap;font:14px/1.5 Arial,sans-serif\">{html.escape(report_body)}</pre>"
         "</body></html>"
     )

@@ -148,6 +148,8 @@ test('buildFightResponse keeps fight metadata and title round fields', () => {
   assert.equal(response.winner, 2);
   assert.equal(response.is_completed, true);
   assert.equal(response.result_type, 'winner');
+  assert.equal(response.finish_method, null);
+  assert.equal(response.finish_round, null);
   assert.equal(response.card_tier, 'Prelims');
   assert.equal(response.weightclass, 'Lightweight Bangers');
   assert.equal(response.scheduled_rounds, 5);
@@ -192,10 +194,26 @@ test('buildFightResponse preserves completed neutral outcomes without a winner',
     eventId: 99,
     redFighter,
     blueFighter,
-    result: { fighter_id: null, is_completed: true, result_type: 'no_contest' },
+    result: { fighter_id: null, is_completed: true, result_type: 'no_contest', finish_method: 'KO/TKO', finish_round: 2 },
   });
 
   assert.equal(response.winner, null);
   assert.equal(response.is_completed, true);
   assert.equal(response.result_type, 'no_contest');
+  assert.equal(response.finish_method, null);
+  assert.equal(response.finish_round, null);
+});
+
+test('buildFightResponse keeps the finish round separate from the scheduled rounds', () => {
+  const response = buildFightResponse({
+    fightId: 123,
+    eventId: 99,
+    redFighter,
+    blueFighter,
+    result: { fighter_id: 2, is_completed: true, result_type: 'winner', finish_method: 'KO/TKO', finish_round: 2 },
+  });
+
+  assert.equal(response.finish_method, 'KO/TKO');
+  assert.equal(response.finish_round, 2);
+  assert.equal(response.scheduled_rounds, 5);
 });

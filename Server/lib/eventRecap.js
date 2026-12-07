@@ -51,9 +51,14 @@ function buildFightLookup(fightRows = []) {
       fight_order: normalizeNumber(row?.FightOrder ?? row?.bout_order, Number.MAX_SAFE_INTEGER),
       card_segment: row?.CardSegment ?? row?.card_segment ?? '',
       fighters: new Map(),
+      corners: {},
     };
     const fighterId = normalizeId(row?.FighterId ?? row?.fighter_id);
-    if (fighterId) fight.fighters.set(fighterId, formatFighterName(row));
+    if (fighterId) {
+      fight.fighters.set(fighterId, formatFighterName(row));
+      const corner = String(row?.Corner ?? row?.corner ?? '').trim().toLowerCase();
+      if (corner === 'red' || corner === 'blue') fight.corners[corner] = fighterId;
+    }
     fights.set(fightId, fight);
   });
 
@@ -74,6 +79,95 @@ function joinNames(recipients = []) {
   if (names.length === 1) return names[0];
   if (names.length === 2) return `${names[0]} & ${names[1]}`;
   return `${names[0]}, ${names[1]} +${names.length - 2}`;
+}
+
+function buildFightReplay({ fights, fightResults, humanLeaderboard, humanResultRows, toRecipient }) {
+  if (humanLeaderboard.length === 0 || humanResultRows.length === 0) return null;
+
+  const outcomes = new Map();
+  fightResults.forEach((result) => {
+    if (!result?.is_completed) return;
+    const fightId = normalizeId(result.fight_id);
+    const winnerId = normalizeId(result.fighter_id);
+    const type = result.result_type || (winnerId ? 'winner' : null);
+    if (fightId && (type === 'draw' || type === 'no_contest' || (type === 'winner' && winnerId))) {
+      outcomes.set(fightId, { type, winnerId: type === 'winner' ? winnerId : null });
+    }
+  });
+  const orderedFights = [...fights.values()]
+    .filter((fight) => outcomes.has(fight.fight_id) && Number.isSafeInteger(fight.fight_order)
+      && fight.fight_order >= 0 && fight.fight_order < Number.MAX_SAFE_INTEGER)
+    .sort((a, b) => b.fight_order - a.fight_order || a.fight_id.localeCompare(b.fight_id, undefined, { numeric: true }));
+  if (orderedFights.length === 0) return null;
+
+  const players = humanLeaderboard.map((entry) => {
+    const { user_id, username, avatar_config } = toRecipient(entry.user_id);
+    return { user_id, username, avatar_config };
+  }).sort((a, b) => a.username.localeCompare(b.username));
+  const statsByUser = new Map(players.map((player) => [player.user_id, {
+    user_id: player.user_id,
+    username: player.username,
+    total_points: 0,
+    correct_predictions: 0,
+    total_predictions: 0,
+    accuracy: 0,
+  }]));
+  const resultsByFight = new Map();
+  humanResultRows.forEach((result) => {
+    if (!statsByUser.has(result.user_id)) return;
+    const rows = resultsByFight.get(result.fight_id) || [];
+    rows.push(result);
+    resultsByFight.set(result.fight_id, rows);
+  });
+
+  let previousRanks = new Map();
+  const frames = orderedFights.map((fight) => {
+    const pointsByUser = new Map();
+    for (const result of resultsByFight.get(fight.fight_id) || []) {
+      const stats = statsByUser.get(result.user_id);
+      stats.total_points += result.points;
+      stats.total_predictions += 1;
+      stats.correct_predictions += Number(result.predicted_correctly);
+      stats.accuracy = ((stats.correct_predictions / stats.total_predictions) * 100).toFixed(2);
+      pointsByUser.set(result.user_id, (pointsByUser.get(result.user_id) || 0) + result.points);
+    }
+
+    const standings = [...statsByUser.values()].sort(compareStandings).map((stats, index) => ({
+      user_id: stats.user_id,
+      rank: index + 1,
+      total_points: stats.total_points,
+      fight_points: pointsByUser.get(stats.user_id) || 0,
+      rank_change: (previousRanks.get(stats.user_id) ?? index + 1) - (index + 1),
+    }));
+    previousRanks = new Map(standings.map((entry) => [entry.user_id, entry.rank]));
+
+    const { type, winnerId } = outcomes.get(fight.fight_id);
+    const redId = fight.corners.red;
+    const blueId = fight.corners.blue;
+    const winnerCorner = winnerId && (winnerId === redId ? 'red' : winnerId === blueId ? 'blue' : null);
+    return {
+      fight_id: fight.fight_id,
+      red_fighter: fight.fighters.get(redId) || null,
+      blue_fighter: fight.fighters.get(blueId) || null,
+      result_type: type,
+      winner_corner: winnerCorner,
+      winner_name: fight.fighters.get(winnerId) || null,
+      standings,
+    };
+  });
+
+  // Archives with incomplete scoring or missing bout order cannot reconstruct the final standings.
+  const finalStandings = frames.at(-1).standings;
+  if (humanLeaderboard.some((entry, index) => {
+    const userId = normalizeId(entry.user_id);
+    const stats = statsByUser.get(userId);
+    return finalStandings[index].user_id !== userId
+      || stats.total_points !== normalizeNumber(entry.total_points)
+      || (entry.total_predictions != null && stats.total_predictions !== normalizeNumber(entry.total_predictions))
+      || (entry.correct_predictions != null && stats.correct_predictions !== normalizeNumber(entry.correct_predictions));
+  })) return null;
+
+  return { players, fights: frames };
 }
 
 function buildEventRecap({
@@ -197,7 +291,7 @@ function buildEventRecap({
       title: 'Upset Call',
       headline: `${joinNames(upsetRecipients)} called ${upsetPick.fighter_name}`,
       value: `+${upsetPick.betting_odds}`,
-      detail: `The biggest underdog pick that hit, over ${upsetPick.opponent_name}.`,
+      detail: `The biggest underdog pix that hit, over ${upsetPick.opponent_name}.`,
       recipients: upsetRecipients,
       fight_id: upsetPick.fight_id,
     });
@@ -244,7 +338,7 @@ function buildEventRecap({
       id: 'contrarian_call',
       title: 'Against the Room',
       headline: `${joinNames(contrarianRecipients)} backed ${pick.fighter_name}`,
-      value: `${Math.round(contrarian.share * 100)}% of picks`,
+      value: `${Math.round(contrarian.share * 100)}% of pix`,
       detail: `${contrarian.picks.length} of ${contrarian.totalPicks} friends got this one right.`,
       recipients: contrarianRecipients,
       fight_id: pick.fight_id,
@@ -297,7 +391,7 @@ function buildEventRecap({
       title: 'Hot Hand',
       headline: `${joinNames(hotHandRecipients)} ran hot`,
       value: `${longestStreak} straight`,
-      detail: 'The longest correct-pick run on the card.',
+      detail: 'The longest run of correct pix on the card.',
       recipients: hotHandRecipients,
     });
   }
@@ -318,7 +412,7 @@ function buildEventRecap({
         title: 'Perfect Main Card',
         headline: `${joinNames(perfectRecipients)} swept the main card`,
         value: `${mainCardFightIds.length}/${mainCardFightIds.length}`,
-        detail: 'Every main-card winner picked correctly.',
+        detail: 'Every main-card winner called correctly.',
         recipients: perfectRecipients,
       });
     }
@@ -335,7 +429,7 @@ function buildEventRecap({
       addAward({
         id: 'perfect_card',
         title: 'Clean Sweep',
-        headline: `${joinNames(perfectRecipients)} picked every winner`,
+        headline: `${joinNames(perfectRecipients)} got every winner right`,
         value: `${completedFights.length}/${completedFights.length}`,
         detail: 'Every completed fight on the card called correctly.',
         recipients: perfectRecipients,
@@ -364,7 +458,7 @@ function buildEventRecap({
       title: 'Underdog Hunter',
       headline: `${joinNames(underdogRecipients)} found the live dogs`,
       value: `${mostUnderdogs} hits`,
-      detail: 'The most correct picks on fighters with positive odds.',
+      detail: 'The most correct pix on fighters with positive odds.',
       recipients: underdogRecipients,
     });
   }
@@ -416,42 +510,15 @@ function buildEventRecap({
     });
   }
 
-  const latestFightId = completedFights[completedFights.length - 1]?.fight_id || null;
-  if (latestFightId && humanLeaderboard.length > 1) {
-    const baselineByUserId = new Map(
-      humanLeaderboard.map((entry) => [normalizeId(entry.user_id), {
-        user_id: normalizeId(entry.user_id),
-        username: entry.username,
-        total_points: 0,
-        correct_predictions: 0,
-        total_predictions: 0,
-        accuracy: 0,
-      }])
-    );
-    humanResultRows.filter((result) => result.fight_id !== latestFightId).forEach((result) => {
-      const baseline = baselineByUserId.get(result.user_id);
-      if (!baseline) return;
-      baseline.total_predictions += 1;
-      baseline.total_points += result.points;
-      if (result.predicted_correctly) baseline.correct_predictions += 1;
-      baseline.accuracy = baseline.total_predictions > 0
-        ? (baseline.correct_predictions / baseline.total_predictions) * 100
-        : 0;
-    });
-    const baseline = [...baselineByUserId.values()].sort(compareStandings);
-    const baselineRankByUserId = new Map(baseline.map((entry, index) => [entry.user_id, index + 1]));
-    const finalRankByUserId = new Map(humanLeaderboard.map((entry, index) => [normalizeId(entry.user_id), index + 1]));
-    const moves = humanLeaderboard.map((entry) => {
-      const userId = normalizeId(entry.user_id);
-      return {
-        userId,
-        places: (baselineRankByUserId.get(userId) || 0) - (finalRankByUserId.get(userId) || 0),
-      };
-    });
-    const biggestMove = Math.max(...moves.map((move) => move.places));
+  const fightReplay = event.is_completed
+    ? buildFightReplay({ fights, fightResults, humanLeaderboard, humanResultRows, toRecipient })
+    : null;
+  const finalFrame = fightReplay?.fights.at(-1);
+  if (finalFrame && humanLeaderboard.length > 1) {
+    const biggestMove = Math.max(...finalFrame.standings.map((entry) => entry.rank_change));
     if (biggestMove > 0) {
       const leapRecipients = recipientsFor(
-        moves.filter((move) => move.places === biggestMove).map((move) => move.userId)
+        finalFrame.standings.filter((entry) => entry.rank_change === biggestMove).map((entry) => entry.user_id)
       );
       addAward({
         id: 'final_fight_leap',
@@ -460,14 +527,14 @@ function buildEventRecap({
         value: `+${biggestMove} ${biggestMove === 1 ? 'place' : 'places'}`,
         detail: 'Leaderboard movement after the final result.',
         recipients: leapRecipients,
-        fight_id: latestFightId,
+        fight_id: finalFrame.fight_id,
       });
     }
   }
 
   const winnerNames = joinNames(winners);
   const shareLines = [
-    `Fight Picks — ${event.name || 'Event'} Recap`,
+    `Fight Pix — ${event.name || 'Event'} Recap`,
     ...(winners.length > 0 ? [`Winner${winners.length > 1 ? 's' : ''}: ${winnerNames} — ${topPoints} pts`] : []),
     ...podium.map((entry) => `${entry.place}. ${entry.username} — ${entry.total_points} pts`),
     ...awardList.slice(0, 4).map((award) => `${award.title}: ${award.headline} (${award.value})`),
@@ -477,7 +544,7 @@ function buildEventRecap({
     status: event.is_completed ? 'complete' : 'pending',
     event: {
       id: event.id ?? null,
-      name: event.name || 'Fight Picks Event',
+      name: event.name || 'Fight Pix Event',
       date: event.date || null,
       image_url: event.image_url || null,
     },
@@ -486,6 +553,7 @@ function buildEventRecap({
     winners,
     podium,
     awards: awardList,
+    fight_replay: fightReplay,
     share_text: shareLines.join('\n'),
   };
 }
