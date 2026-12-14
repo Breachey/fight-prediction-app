@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { API_URL } from './config';
 import FighterReactions from './components/FighterReactions';
 import PlayerCard from './components/PlayerCard';
 import StatsPointsChart from './components/StatsPointsChart';
-import { cachedFetchJson } from './utils/apiCache';
+import usePlayerStats from './components/usePlayerStats';
 import { formatSignedStat, formatStat, formatStatsDate, groupEventTiers, normalizeStatsPeriod, sortStatsEvents, statsNumber } from './utils/stats';
 import { buildWorkspaceSearch } from './utils/workspaceState';
 import './HighlightsPage.css';
@@ -349,21 +349,9 @@ function StatsReport({ report, userId }) {
   );
 }
 
-function StatsPeriodReport({ userId, period, cacheKey }) {
-  const [result, setResult] = useState(null);
-  const [attempt, setAttempt] = useState(0);
-  const resultIsCurrent = result?.attempt === attempt;
-
-  useEffect(() => {
-    let current = true;
-    const endpoint = `${API_URL}/user/${encodeURIComponent(userId)}/highlights/${period}`;
-    cachedFetchJson(endpoint, { ttlMs: 300000, cacheKey, privateCache: true, force: attempt > 0 })
-      .then((data) => { if (current) setResult({ attempt, data, error: !data?.summary }); })
-      .catch(() => { if (current) setResult({ attempt, error: true }); });
-    return () => { current = false; };
-  }, [attempt, cacheKey, period, userId]);
-
-  if (!resultIsCurrent) {
+function StatsPeriodReport({ userId, period }) {
+  const result = usePlayerStats(userId, period);
+  if (result.loading) {
     return (
       <div className="stats-loading stats-overview" role="status">
         <span className="sr-only">Loading stats…</span>
@@ -376,7 +364,7 @@ function StatsPeriodReport({ userId, period, cacheKey }) {
       <div className="stats-state stats-panel stats-state--error" role="alert">
         <CircleAlert size={20} aria-hidden="true" />
         <p>Could not load stats.</p>
-        <button type="button" onClick={() => setAttempt((previous) => previous + 1)}>Try again</button>
+        <button type="button" onClick={result.retry}>Try again</button>
       </div>
     );
   }
@@ -396,7 +384,6 @@ export default function HighlightsPage({ user, defaultYear }) {
   const currentYear = new Date().getFullYear();
   const selectedPeriod = normalizeStatsPeriod(period || year, defaultYear || currentYear);
   const userId = user?.user_id;
-  const cacheKey = `stats:${userId}:${selectedPeriod}:v10`;
 
   return (
     <div className="stats-page">
@@ -405,7 +392,7 @@ export default function HighlightsPage({ user, defaultYear }) {
         <p className="stats-state stats-panel">Sign in to view your stats.</p>
       ) : (
         <>
-          <StatsPeriodReport key={cacheKey} userId={userId} period={selectedPeriod} cacheKey={cacheKey} />
+          <StatsPeriodReport key={selectedPeriod} userId={userId} period={selectedPeriod} />
           <FighterReactions key={selectedPeriod} period={selectedPeriod} />
         </>
       )}

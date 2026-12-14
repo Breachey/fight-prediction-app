@@ -305,7 +305,59 @@ async function fetchAllRowsInParallel(buildQuery, { pageSize = 1000, concurrency
   return pages.flat();
 }
 
+function compareLeaderboardEntries(a, b) {
+  return (
+    (Number(b.total_points) || 0) - (Number(a.total_points) || 0) ||
+    (Number(b.correct_predictions) || 0) - (Number(a.correct_predictions) || 0) ||
+    parseFloat(b.accuracy || 0) - parseFloat(a.accuracy || 0)
+  );
+}
+
+function buildLeaderboardFromResults(results, userCache) {
+  const { userIdToUsername, userIdToIsBot, userIdToPlayercard, userIdToAvatarConfig } = userCache;
+  const userStats = {};
+
+  (results || []).forEach(result => {
+    const userIdStr = String(result.user_id);
+    if (!userStats[userIdStr]) {
+      userStats[userIdStr] = {
+        user_id: userIdStr,
+        username: userIdToUsername.get(userIdStr) || 'Unknown',
+        is_bot: userIdToIsBot.get(userIdStr) || false,
+        playercard: userIdToPlayercard.get(userIdStr) || null,
+        avatar_config: userIdToAvatarConfig.get(userIdStr) || null,
+        total_predictions: 0,
+        correct_predictions: 0,
+        total_points: 0,
+        event_ids: new Set()
+      };
+    }
+    userStats[userIdStr].total_predictions++;
+    userStats[userIdStr].event_ids.add(String(result.event_id));
+    if (result.predicted_correctly) {
+      userStats[userIdStr].correct_predictions++;
+    }
+    userStats[userIdStr].total_points += (Number(result.points) || 0);
+  });
+
+  return Object.values(userStats)
+    .map(user => {
+      const { event_ids, ...entry } = user;
+      return {
+        ...entry,
+        events_played: event_ids?.size || 0,
+        accuracy: user.total_predictions > 0
+          ? ((user.correct_predictions / user.total_predictions) * 100).toFixed(2)
+          : '0.00',
+        total_points: user.total_points,
+      };
+    })
+    .sort(compareLeaderboardEntries);
+}
+
 module.exports = {
+  buildLeaderboardFromResults,
+  compareLeaderboardEntries,
   DEFAULT_SNAPSHOT_TTL_MS,
   buildLeaderboardSnapshot,
   countEventWins,

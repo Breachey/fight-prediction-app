@@ -5,7 +5,7 @@ import { cachedFetchJson } from '../utils/apiCache';
 import { fetchWithUserSession } from '../utils/userSession';
 import './FighterReactions.css';
 
-function ReactionList({ title, entries, side, ranked, emptyMessage }) {
+function ReactionList({ title, entries, side, ranked, showRanks, emptyMessage }) {
   const headingId = useId();
   const Icon = side === 'liked' ? Heart : HeartCrack;
   const List = ranked ? 'ol' : 'ul';
@@ -25,21 +25,25 @@ function ReactionList({ title, entries, side, ranked, emptyMessage }) {
           tabIndex={scrollable ? 0 : undefined}
           data-scrollable={scrollable || undefined}
         >
-          {entries.map((fighter) => (
-            <li key={fighter.fighter_id}>
-              <span>{fighter.fighter_name}</span>
-              {ranked && <b>{fighter.count} {side === 'liked'
-                ? (fighter.count === 1 ? 'like' : 'likes')
-                : (fighter.count === 1 ? 'dislike' : 'dislikes')}</b>}
-            </li>
-          ))}
+          {entries.map((fighter) => {
+            const rank = showRanks && entries.findIndex(entry => entry.count === fighter.count) + 1;
+            return (
+              <li key={fighter.fighter_id} data-leader={rank === 1 || undefined}>
+                {showRanks && <strong>{rank}</strong>}
+                <span>{fighter.fighter_name}</span>
+                {ranked && <b>{fighter.count} {side === 'liked'
+                  ? (fighter.count === 1 ? 'like' : 'likes')
+                  : (fighter.count === 1 ? 'dislike' : 'dislikes')}</b>}
+              </li>
+            );
+          })}
         </List>
       ) : <p className="fighter-reactions__empty">{emptyMessage}</p>}
     </div>
   );
 }
 
-export default function FighterReactions({ profileUserId, period, isOwnProfile = false }) {
+export default function FighterReactions({ profileUserId, period, isOwnProfile = false, seasonRecap = false }) {
   const titleId = useId();
   const ranked = period != null;
   const url = ranked
@@ -70,9 +74,12 @@ export default function FighterReactions({ profileUserId, period, isOwnProfile =
     <section className="fighter-reactions" aria-labelledby={titleId}>
       <header>
         <h2 id={titleId} className={ranked ? 'app-content-heading' : 'app-subsection-heading'}>
-          {ranked ? 'Community fighter reactions' : 'Fighter preferences'}
+          {seasonRecap ? 'Fan Favorites & Foes' : ranked ? 'Community fighter reactions' : 'Fighter preferences'}
         </h2>
-        {ranked && <p>{period === 'all-time'
+        {seasonRecap && request?.data && <p>{request.data.liked.length || request.data.disliked.length
+          ? `Top five by likes and dislikes saved in ${period}. Ties share a rank and appear alphabetically.`
+          : `No saved likes or dislikes for ${period}.`}</p>}
+        {ranked && !seasonRecap && <p>{period === 'all-time'
           ? 'Top five by currently saved likes and dislikes.'
           : `Top five by saved reactions last set in ${period}.`}</p>}
       </header>
@@ -84,18 +91,20 @@ export default function FighterReactions({ profileUserId, period, isOwnProfile =
           <span>Could not load fighter reactions.</span>
           <button type="button" onClick={() => setAttempt((previous) => previous + 1)}>Try again</button>
         </div>
-      ) : (
+      ) : seasonRecap && !request.data.liked.length && !request.data.disliked.length ? null : (
         <>
           <div className="fighter-reactions__grid">
             <ReactionList
-              title={ranked ? 'Most liked fighters' : 'Favorite fighters'}
+              title={seasonRecap ? 'Most Favorited Fighter' : ranked ? 'Most liked fighters' : 'Favorite fighters'}
+              showRanks={seasonRecap}
               entries={request.data.liked}
               side="liked"
               ranked={ranked}
               emptyMessage="No fighters liked yet."
             />
             <ReactionList
-              title={ranked ? 'Most disliked fighters' : 'Disliked fighters'}
+              title={seasonRecap ? 'Most Disliked Fighter' : ranked ? 'Most disliked fighters' : 'Disliked fighters'}
+              showRanks={seasonRecap}
               entries={request.data.disliked}
               side="disliked"
               ranked={ranked}

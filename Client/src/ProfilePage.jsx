@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, CircleAlert, Pencil } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { API_URL } from './config';
 import FighterReactions from './components/FighterReactions';
+import SeasonTitles from './components/SeasonTitles';
 import PlayerCard from './components/PlayerCard';
 import PlayerCardSelector from './components/PlayerCardSelector';
 import { cachedFetchJson } from './utils/apiCache';
@@ -188,7 +189,9 @@ function ProfilePage({ user: loggedInUser }) {
             <h2 id="profile-player-card" className="sr-only">Player card</h2>
             <div className="profile-card-preview">
               <PlayerCard username={current.username} playercard={current.playercards}
-                avatarConfig={current.avatar_config ?? null} size="large" isCurrentUser={isOwnProfile} />
+                avatarConfig={current.avatar_config ?? null} size="large" isCurrentUser={isOwnProfile}>
+                {current.season_win_count > 0 && <SeasonTitles player={current} />}
+              </PlayerCard>
             </div>
             {isOwnProfile ? (
               <PlayerCardSelector

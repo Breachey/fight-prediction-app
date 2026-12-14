@@ -59,6 +59,8 @@ const {
 const { createNotifications } = require('./lib/notifications');
 const { createAsyncTtlCache } = require('./lib/asyncTtlCache');
 const {
+  buildLeaderboardFromResults,
+  compareLeaderboardEntries,
   buildLeaderboardSnapshot,
   countEventWins,
   countHumanEventWins,
@@ -70,6 +72,8 @@ const {
 } = require('./lib/leaderboardData');
 const { buildPicksContextPayload } = require('./lib/picksContext');
 const { buildEventLiveState } = require('./lib/eventLiveState');
+const { orderSeasonResults, calculateLongestWinStreak, buildFightAwards } = require('./lib/seasonAwards');
+const { CLOSED_SEASONS, closedSeasons, buildChampionships, withSeasonTitles, buildSeasonRecap } = require('./lib/seasonRecap');
 const { buildEventRecap } = require('./lib/eventRecap');
 const { buildEventFriendComparison } = require('./lib/eventFriendComparison');
 const { randomAvatarConfig, validateAvatarConfig } = require('./lib/avatarConfig');
@@ -403,12 +407,12 @@ app.use((req, res, next) => {
   const isEventLeaderboard = /^\/events\/[^/]+\/leaderboard$/.test(path);
   const isEventFights = /^\/events\/[^/]+\/fights$/.test(path);
   const isEventLiveState = /^\/events\/[^/]+\/live-state$/.test(path);
-  const isEventRecap = /^\/events\/[^/]+\/recap$/.test(path);
+  const isRecap = /^\/seasons\/\d{4}\/recap$/.test(path) || /^\/events\/[^/]+\/recap$/.test(path);
   const isEventComparison = /^\/events\/[^/]+\/friend-comparison$/.test(path);
   const isPlayercards = path === '/playercards';
   const isHighlights = /^\/user\/[^/]+\/highlights\/(\d{4}|all-time)$/.test(path);
 
-  if (isLeaderboard || isEventLeaderboard || isEventFights || isEventLiveState || isEventRecap || isEventComparison) {
+  if (isLeaderboard || isEventLeaderboard || isEventFights || isEventLiveState || isRecap || isEventComparison) {
     res.set('Cache-Control', LEADERBOARD_CACHE_CONTROL);
   } else if (isEvents || isPlayercards || isHighlights) {
     res.set('Cache-Control', CACHE_CONTROL);
@@ -3269,36 +3273,6 @@ function calculateUserStreak(userResults) {
   };
 }
 
-// Calculates the longest win streak from an ordered prediction result list.
-function calculateLongestWinStreak(orderedResults) {
-  if (!orderedResults || orderedResults.length === 0) {
-    return 0;
-  }
-
-  let current = 0;
-  let longest = 0;
-  orderedResults.forEach(result => {
-    if (result.predicted_correctly) {
-      current += 1;
-      if (current > longest) {
-        longest = current;
-      }
-    } else {
-      current = 0;
-    }
-  });
-
-  return longest;
-}
-
-function compareLeaderboardEntries(a, b) {
-  return (
-    (Number(b.total_points) || 0) - (Number(a.total_points) || 0) ||
-    (Number(b.correct_predictions) || 0) - (Number(a.correct_predictions) || 0) ||
-    parseFloat(b.accuracy || 0) - parseFloat(a.accuracy || 0)
-  );
-}
-
 function normalizeEventIdValue(eventId) {
   const numericEventId = Number(eventId);
   return Number.isNaN(numericEventId) ? String(eventId) : numericEventId;
@@ -3327,48 +3301,6 @@ function buildPointChangeMap(results, referenceEventId) {
     pointChangeMap.set(userIdStr, (pointChangeMap.get(userIdStr) || 0) + (Number(result.points) || 0));
   });
   return pointChangeMap;
-}
-
-function buildLeaderboardFromResults(results, userCache) {
-  const { userIdToUsername, userIdToIsBot, userIdToPlayercard, userIdToAvatarConfig } = userCache;
-  const userStats = {};
-
-  (results || []).forEach(result => {
-    const userIdStr = String(result.user_id);
-    if (!userStats[userIdStr]) {
-      userStats[userIdStr] = {
-        user_id: userIdStr,
-        username: userIdToUsername.get(userIdStr) || 'Unknown',
-        is_bot: userIdToIsBot.get(userIdStr) || false,
-        playercard: userIdToPlayercard.get(userIdStr) || null,
-        avatar_config: userIdToAvatarConfig.get(userIdStr) || null,
-        total_predictions: 0,
-        correct_predictions: 0,
-        total_points: 0,
-        event_ids: new Set()
-      };
-    }
-    userStats[userIdStr].total_predictions++;
-    userStats[userIdStr].event_ids.add(String(result.event_id));
-    if (result.predicted_correctly) {
-      userStats[userIdStr].correct_predictions++;
-    }
-    userStats[userIdStr].total_points += (Number(result.points) || 0);
-  });
-
-  return Object.values(userStats)
-    .map(user => {
-      const { event_ids, ...entry } = user;
-      return {
-        ...entry,
-        events_played: event_ids?.size || 0,
-        accuracy: user.total_predictions > 0
-          ? ((user.correct_predictions / user.total_predictions) * 100).toFixed(2)
-          : '0.00',
-        total_points: user.total_points,
-      };
-    })
-    .sort(compareLeaderboardEntries);
 }
 
 function addLeaderboardDeltas(leaderboard, baselineLeaderboard, referenceResults, referenceEventId) {
@@ -3574,7 +3506,7 @@ async function loadLeaderboardSnapshot() {
     fetchAllRowsInParallel((selectOptions) => supabase
       .from('prediction_results')
       .select(LEADERBOARD_RESULT_SELECT, selectOptions)),
-    fetchAllFromSupabase(supabase.from('events').select('id, date, is_completed')),
+    fetchAllFromSupabase(supabase.from('events').select('id, name, date, is_completed')),
     fetchAllFromSupabase(supabase.from('event_winners').select('user_id, event_id')),
   ]);
   return buildLeaderboardSnapshot({ results, events, eventWinners });
@@ -3593,6 +3525,9 @@ async function getLeaderboardContext() {
     snapshot,
     userCache,
     scopedResults: getScopedResults(snapshot, userCache),
+    championships: await leaderboardDataStore.memoize(
+      'championships', [snapshot, userCache], () => buildChampionships(snapshot, userCache)
+    ),
   };
 }
 
@@ -3608,7 +3543,7 @@ function groupResultsByUser(results) {
   return resultsByUser;
 }
 
-function addCrownCounts(leaderboard, snapshot, userCache, year) {
+function addCrownCounts(leaderboard, { snapshot, userCache, championships }, year) {
   const userIds = leaderboard.map(user => user.user_id);
   let withCrowns = addEventWinCounts(leaderboard, countEventWins(snapshot, userIds, year));
   withCrowns = addEventWinCounts(
@@ -3616,7 +3551,7 @@ function addCrownCounts(leaderboard, snapshot, userCache, year) {
     countHumanEventWins(snapshot, userIds, year, userCache.userIdToIsBot),
     'event_win_count_human'
   );
-  return withCrowns;
+  return withSeasonTitles(withCrowns, championships.titles);
 }
 
 // Builds a points leaderboard from results; streaks always use all-time results.
@@ -3671,38 +3606,17 @@ function buildStreakLeaderboard(results, allTimeResults, userCache, { trackEvent
     );
 }
 
-function computeOverallLeaderboard({ snapshot, userCache, scopedResults }) {
+function computeOverallLeaderboard(context) {
+  const { userCache, scopedResults } = context;
   if (buildUserIdList(userCache.users).length === 0) {
     return [];
   }
   const leaderboard = buildStreakLeaderboard(scopedResults, scopedResults, userCache);
-  return addCrownCounts(leaderboard, snapshot, userCache, undefined);
+  return addCrownCounts(leaderboard, context);
 }
 
-function computeSeason2025Leaderboard({ snapshot, userCache, scopedResults }) {
-  if (buildUserIdList(userCache.users).length === 0) {
-    return [];
-  }
-  const eventIds2025 = new Set(getEventsInYear(snapshot, 2025).map(e => Number(e.id)));
-  const results = scopedResults.filter(result => eventIds2025.has(Number(result.event_id)));
-  const leaderboard = addCrownCounts(
-    buildStreakLeaderboard(results, scopedResults, userCache),
-    snapshot,
-    userCache,
-    2025
-  );
-
-  // Mark season winner (user with highest points from 2025)
-  if (leaderboard.length > 0) {
-    const topPoints = leaderboard[0].total_points;
-    leaderboard.forEach(entry => {
-      entry.season_2025_winner = entry.total_points === topPoints && topPoints > 0;
-    });
-  }
-  return leaderboard;
-}
-
-function computeSeasonLeaderboard({ snapshot, userCache, scopedResults }, { currentYear, requestedReferenceEventId }) {
+function computeSeasonLeaderboard(context, { currentYear, requestedReferenceEventId }) {
+  const { snapshot, userCache, scopedResults } = context;
   if (buildUserIdList(userCache.users).length === 0) {
     return [];
   }
@@ -3724,10 +3638,11 @@ function computeSeasonLeaderboard({ snapshot, userCache, scopedResults }, { curr
     )
     : [];
   leaderboard = addLeaderboardDeltas(leaderboard, baselineLeaderboard, results, referenceEventId);
-  return addCrownCounts(leaderboard, snapshot, userCache, currentYear);
+  return addCrownCounts(leaderboard, context, currentYear);
 }
 
-function computeMonthlyLeaderboard({ snapshot, userCache, scopedResults }, { monthStartMs, nextMonthStartMs }) {
+function computeMonthlyLeaderboard(context, { monthStartMs, nextMonthStartMs }) {
+  const { userCache, scopedResults } = context;
   if (buildUserIdList(userCache.users).length === 0) {
     return [];
   }
@@ -3736,8 +3651,57 @@ function computeMonthlyLeaderboard({ snapshot, userCache, scopedResults }, { mon
     return createdAtMs >= monthStartMs && createdAtMs < nextMonthStartMs;
   });
   const leaderboard = buildStreakLeaderboard(results, scopedResults, userCache, { trackEvents: false });
-  return addCrownCounts(leaderboard, snapshot, userCache, undefined);
+  return addCrownCounts(leaderboard, context);
 }
+
+// Keep detailed fighter and prediction reads off the regular leaderboard path.
+async function addSeasonFightDetails(recap, cards) {
+  const eventIds = cards.map(card => card.event.id);
+  if (!eventIds.length) return;
+  const fightIds = [...new Set(cards.flatMap(card => card.results.map(r => r.fight_id)).filter(id => id != null))];
+  const [rows, outcomes, predictions] = await Promise.all([
+    fetchAllRowsInParallel(options => supabase.from('ufc_full_fight_card')
+      .select('EventId, FightId, FighterId, FirstName, LastName, FightStatus, odds', options)
+      .in('EventId', eventIds).order('FightId').order('FighterId')),
+    fetchAllFromSupabase(supabase.from('fight_results')
+      .select('fight_id, fighter_id, is_completed, result_type').in('fight_id', fightIds)),
+    fetchAllRowsInParallel(options => supabase.from('predictions')
+      .select('user_id, fight_id, fighter_id, betting_odds', options)
+      .in('fight_id', fightIds).order('fight_id').order('user_id')),
+  ]);
+  recap.fight_awards = buildFightAwards(cards, rows, outcomes, predictions);
+  if (recap.solo) {
+    const outcome = outcomes.find(r => String(r.fight_id) === recap.solo.fight_id);
+    const winner = rows.find(r => String(r.FightId) === recap.solo.fight_id && String(r.FighterId) === String(outcome?.fighter_id));
+    recap.solo.fighter = [winner?.FirstName, winner?.LastName].filter(Boolean).join(' ');
+  }
+}
+
+app.get('/seasons/:year/recap', async (req, res) => {
+  const year = Number(req.params.year);
+  if (!CLOSED_SEASONS.includes(year)) return res.status(404).json({ error: 'Season unavailable' });
+  try {
+    const context = await getLeaderboardContext();
+    const recap = await leaderboardDataStore.memoize(
+      `recap:${year}`, [context.snapshot, context.userCache], async () => {
+        const report = buildSeasonRecap(year, context.championships, context.userCache);
+        if (!report) return null;
+        try {
+          await addSeasonFightDetails(report, context.championships.seasons.get(year).cards);
+        } catch (error) {
+          // Older cards may lack bout metadata. The scored standings are still usable.
+          console.warn('Season fight details unavailable:', error);
+        }
+        return report;
+      }
+    );
+    if (!recap) return res.status(404).json({ error: 'Season still open' });
+    res.json(recap);
+  } catch (error) {
+    console.error('Error loading season recap:', error);
+    res.status(500).json({ error: 'Failed to load season recap' });
+  }
+});
 
 // Get overall leaderboard
 app.get('/leaderboard', async (req, res) => {
@@ -3762,7 +3726,8 @@ app.get('/leaderboard/2025', async (req, res) => {
     const leaderboard = await leaderboardDataStore.memoize(
       'season:2025-final',
       [context.snapshot, context.userCache],
-      () => computeSeason2025Leaderboard(context)
+      () => computeSeasonLeaderboard(context, { currentYear: 2025 })
+        .map(entry => ({ ...entry, season_2025_winner: entry.season_win_years.includes(2025) }))
     );
     res.json(leaderboard);
   } catch (error) {
@@ -3867,7 +3832,9 @@ app.get('/events', async (req, res) => {
     debugLog(`Found ${eventIdsWithFights.size} events with fight data`);
 
     // Transform the data to match the expected structure
+    const recapYears = new Set(closedSeasons(eventsData));
     const transformedEvents = eventsData.map(event => ({
+      has_season_recap: recapYears.has(Number(String(event.date).slice(0, 4))),
       id: event.id,
       name: event.name,
       date: event.date,
@@ -6316,7 +6283,7 @@ app.get('/events/:id/leaderboard', async (req, res) => {
           userCache: context.userCache,
           snapshot: context.snapshot,
         });
-        return addCrownCounts(leaderboard, context.snapshot, context.userCache, currentYear);
+        return addCrownCounts(leaderboard, context, currentYear);
       }
     );
     res.json(leaderboardWithCrowns);
@@ -6991,7 +6958,13 @@ app.get('/user/by-id/:user_id', async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-    res.json(user);
+    try {
+      const { championships } = await getLeaderboardContext();
+      return res.json(withSeasonTitles([user], championships.titles)[0]);
+    } catch (error) {
+      console.warn('Profile season titles unavailable:', error);
+      return res.json(user);
+    }
   } catch (error) {
     console.error('User profile by ID error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -7713,21 +7686,7 @@ app.get('/user/:user_id/highlights/:year', async (req, res) => {
       ? Number((totalPoints / eventsPlayed).toFixed(2))
       : 0;
 
-    const orderedForStreak = [...rows].sort((a, b) => {
-      const aEventDate = eventMap.get(a.event_id)?.date;
-      const bEventDate = eventMap.get(b.event_id)?.date;
-      const aEventTime = aEventDate ? Date.parse(aEventDate) : Number.NEGATIVE_INFINITY;
-      const bEventTime = bEventDate ? Date.parse(bEventDate) : Number.NEGATIVE_INFINITY;
-      if (aEventTime !== bEventTime) {
-        return aEventTime - bEventTime;
-      }
-      const aCreated = a.created_at ? Date.parse(a.created_at) : Number.NEGATIVE_INFINITY;
-      const bCreated = b.created_at ? Date.parse(b.created_at) : Number.NEGATIVE_INFINITY;
-      if (aCreated !== bCreated) {
-        return aCreated - bCreated;
-      }
-      return a.fight_id - b.fight_id;
-    });
+    const orderedForStreak = orderSeasonResults(rows, eventMap);
     const accuracyForRows = (items) => {
       if (!items || items.length === 0) return 0;
       const correct = items.reduce((sum, item) => sum + (item.predicted_correctly ? 1 : 0), 0);
@@ -8122,21 +8081,7 @@ app.get('/user/:user_id/highlights/:year', async (req, res) => {
 
       return [...resultsByUser.entries()]
         .map(([candidateUserId, userRows]) => {
-          const orderedRows = [...userRows].sort((a, b) => {
-            const aEventDate = eventMap.get(a.event_id)?.date;
-            const bEventDate = eventMap.get(b.event_id)?.date;
-            const aEventTime = aEventDate ? Date.parse(aEventDate) : Number.NEGATIVE_INFINITY;
-            const bEventTime = bEventDate ? Date.parse(bEventDate) : Number.NEGATIVE_INFINITY;
-            if (aEventTime !== bEventTime) {
-              return aEventTime - bEventTime;
-            }
-            const aCreated = a.created_at ? Date.parse(a.created_at) : Number.NEGATIVE_INFINITY;
-            const bCreated = b.created_at ? Date.parse(b.created_at) : Number.NEGATIVE_INFINITY;
-            if (aCreated !== bCreated) {
-              return aCreated - bCreated;
-            }
-            return a.fight_id - b.fight_id;
-          });
+          const orderedRows = orderSeasonResults(userRows, eventMap);
           const totalPredictionsForUser = orderedRows.length;
           const correctPredictionsForUser = orderedRows.reduce(
             (sum, item) => sum + (item.predicted_correctly ? 1 : 0),
