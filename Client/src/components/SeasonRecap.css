@@ -1,0 +1,153 @@
+.season-recap {
+  --line: var(--glass-button-border);
+  --tape-red: #ff5a53;
+  --tape-blue: #777eff;
+  max-width: 640px;
+  margin: auto;
+  padding: 12px 4px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.season-recap section { scroll-margin-top: 76px; }
+.season-recap section + section { margin-top: 20px; }
+.season-recap h2 { margin-bottom: 10px; letter-spacing: -.025em; }
+.season-recap small { display: block; color: #b7b4b8; font-size: var(--font-size-xs); line-height: 1.4; }
+.season-recap p { font-size: var(--font-size-sm); line-height: 1.4; color: #cecbd0; margin: 0; }
+.season-recap p b { color: var(--color-white); }
+.tape-player, .tape-rank { display: flex; gap: 10px; align-items: center; }
+.tape-player {
+  border: 1px solid var(--line);
+  padding: 8px 14px 8px 10px;
+  min-height: 74px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, #090708ef, #090708d4 38%, #09070885 72%, #090708d9),
+    var(--card-art, linear-gradient(115deg, #181417, #35252b)) center / cover;
+}
+.tape-player > b, .tape-rank b { width: 20px; text-align: center; color: #cfccd0; font-size: var(--font-size-sm); }
+.tape-player > .squid-avatar { width: 50px; height: 50px; flex: none; }
+.tape-player > div { min-width: 0; flex: 1; font-size: 1.0625rem; }
+.tape-player small { margin-top: 3px; color: #dad8dc; }
+.tape-player > strong { font-size: var(--font-size-xl); letter-spacing: -.02em; white-space: nowrap; }
+.tape-player > strong small { display: inline; font-weight: 550; }
+.season-recap summary, .tape-key, .tape-dates, .tape-scrub, .tape-back { display: flex; align-items: center; justify-content: space-between; }
+.season-recap summary { padding: 12px 6px; font-weight: 600; color: #e6e3e7; font-size: var(--font-size-sm); list-style: none; cursor: pointer; }
+.season-recap summary::-webkit-details-marker { display: none; }
+.season-recap details[open] summary > svg:last-child { transform: rotate(180deg); }
+.season-recap summary:focus-visible { outline: 2px solid var(--color-pink); }
+.tape-rank { font-size: var(--font-size-sm); padding: 12px 8px; border-top: 1px solid var(--line); }
+.tape-rank span { flex: 1; }
+.season-recap section.tape-race { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 18px; }
+.tape-race h2 { margin-bottom: 8px; }
+.tape-chart { border: 1px solid var(--line); border-radius: var(--radius-sm); background: #111012; margin-top: 12px; padding: 12px 14px 4px; }
+.tape-key { gap: 8px; font-size: var(--font-size-sm); font-weight: 600; }
+.tape-key span::before { content: ''; display: inline-block; background: var(--tape-red); border-radius: 50%; width: 9px; height: 9px; margin-right: 7px; }
+.tape-key span + span::before { background: var(--tape-blue); }
+.tape-plot { margin: 6px 0 2px; position: relative; line-height: 0; }
+.tape-plot svg { height: clamp(112px, 28vw, 180px); width: 100%; }
+.tape-plot input { position: absolute; inset: 0; margin: 0; opacity: 0; width: 100%; height: 100%; cursor: ew-resize; }
+.tape-plot:focus-within { outline: 2px solid var(--color-pink); }
+.tape-dates { font-size: .7rem; color: #b7b4b8; }
+.tape-scrub { border-top: 1px solid var(--line); padding: 6px 0; margin: 8px -6px 0; min-height: 60px; text-align: center; font-size: var(--font-size-sm); }
+.tape-scrub button { display: grid; place-items: center; background: transparent; border: none; padding: 0; min-width: 44px; height: 44px; }
+.tape-scrub button:hover:enabled { background: var(--color-bg-tertiary); }
+.season-recap h2 + .tape-stats { border-block: 1px solid var(--line); }
+.tape-player + .tape-stats { padding-top: 4px; }
+.tape-award { padding: 0 0 12px; display: flex; gap: 12px; align-items: flex-start; border-bottom: 1px solid var(--line); }
+.tape-award + .tape-award { padding-top: 12px; }
+.tape-recipients {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--color-pink);
+}
+.tape-recipients > svg { grid-area: 1 / 1; }
+.tape-recipients > svg:not(:only-child) { width: 40px; height: 40px; }
+.tape-recipients > svg:first-child:not(:only-child) { place-self: start; }
+.tape-recipients > svg + svg { place-self: end; }
+.tape-follies .tape-recipients { background: #484548; border-radius: 50%; }
+.tape-award p { margin: 3px 0 4px; }
+.tape-award small, .tape-award a { color: var(--color-pink); font-size: var(--font-size-xs); }
+.tape-award a:hover { text-decoration: underline; }
+.tape-back { width: 100%; min-height: 44px; margin-top: 12px; }
+@media (max-width: 360px) {
+  .tape-player { gap: 6px; padding-inline: 5px; }
+  .tape-player > .squid-avatar { width: 40px; height: 40px; }
+  .tape-player > strong small { display: none; }
+  .tape-key { font-size: var(--font-size-xs); }
+}
+
+.tape-details { margin: 0; font-size: var(--font-size-sm); }
+.tape-details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--spacing-sm);
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 13px 0;
+  line-height: 1.35;
+}
+.tape-details dt { color: #cecbd0; font-weight: 550; }
+.tape-details dd { text-align: right; margin: 0; font-weight: 700; }
+.tape-details dd small { margin-top: 3px; font-weight: 450; }
+.tape-details + small { margin-top: 8px; }
+.tape-details a, .tape-more { color: var(--color-pink); }
+.tape-details a:hover, .tape-more:hover { text-decoration: underline; }
+.tape-personal { border-top: 1px solid var(--line); }
+.tape-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: var(--font-size-sm);
+  font-weight: 650;
+}
+
+.tape-ties { margin-top: 8px; border-bottom: 1px solid var(--line); scroll-margin-top: 76px; }
+.tape-ties summary { padding-inline: 0; gap: 8px; }
+.tape-ties summary span { flex: 1; font-size: 1rem; font-weight: 750; color: var(--color-white); }
+.tape-ties .tape-details > div:last-child { border-bottom: 0; }
+
+.season-recap .fighter-reactions h2 { margin-bottom: 4px; }
+.season-recap .fighter-reactions__panel { padding-block: 12px 4px; }
+.season-recap .fighter-reactions__list li { flex-wrap: nowrap; align-items: center; }
+.season-recap .fighter-reactions__list strong { min-width: 18px; text-align: center; color: #cecbd0; }
+.season-recap .fighter-reactions__list [data-leader] { font-weight: 750; }
+.season-recap .fighter-reactions__list [data-leader] strong,
+.season-recap .fighter-reactions__list [data-leader] b { color: var(--color-pink); }
+
+.tape-field { display: flex; gap: 4px; margin: 12px 0 8px; }
+.tape-field button {
+  flex: 1;
+  padding: 8px;
+  min-height: 44px;
+  font-size: var(--font-size-sm);
+  font-weight: 650;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.tape-field button:hover { background: var(--color-bg-tertiary); }
+.tape-field button[aria-pressed="true"] { background: var(--color-bg-tertiary); border-color: var(--color-pink); }
+.tape-estimate-labels {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 28px 8px 4px;
+  color: #cecbd0;
+  font-size: var(--font-size-xs);
+}
+.tape-estimate { border-top: 1px solid var(--line); }
+.tape-estimate:last-child { border-bottom: 1px solid var(--line); }
+.tape-estimate[data-self] { background: rgba(249, 158, 173, .06); }
+.tape-estimate summary { gap: 8px; padding: 10px 4px; color: var(--color-white); }
+.tape-estimate summary:hover, .tape-ties summary:hover { background: var(--color-bg-tertiary); }
+.tape-estimate summary .squid-avatar { width: 32px; height: 32px; flex: none; }
+.tape-estimate summary svg:last-child { flex: none; color: #cecbd0; }
+.tape-place { width: 20px; text-align: center; color: #cecbd0; }
+.tape-entrant { flex: 1; min-width: 0; }
+.tape-entrant em { font-style: normal; color: var(--color-pink); }
+.tape-points { white-space: nowrap; text-align: right; font-size: 1rem; font-weight: 750; }
+.tape-estimate small { font-weight: 450; margin-top: 2px; }
+.tape-estimate p { padding: 0 8px 12px 32px; }

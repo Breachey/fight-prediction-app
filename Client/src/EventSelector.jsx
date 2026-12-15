@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useId, useRef, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock, MapPin, RefreshCw } from 'lucide-react';
 import './EventSelector.css';
+import { seasonCarousel, seasonSelection } from './utils/seasonCarousel';
+import useSeasonRecap from './components/useSeasonRecap';
+import { TapePoster } from './components/TapePoster';
 import { API_URL } from './config';
 import { cachedFetchJson, invalidateCache } from './utils/apiCache';
 import {
@@ -11,6 +14,7 @@ import ConfirmDialog from './components/ConfirmDialog';
 import { buildManualPreviewUpdates, countManualPreviewValues, getEditorValue, normalizeStatEditorValue, isValidStatEditorValue, hasUnsavedEditorChanges, hasInvalidEditorValues } from './utils/fightCardEditor';
 
 const FighterDetailsEditor = lazy(() => import('./components/FighterDetailsEditor'));
+const SeasonRecap = lazy(() => import('./components/SeasonRecap'));
 
 function AdminFeedback({ feedback }) {
   if (!feedback) return null;
@@ -27,12 +31,6 @@ function AdminFeedback({ feedback }) {
 
 const areEventIdsEqual = (a, b) => String(a) === String(b);
 const formatCount = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
-
-const getEventSeasonYear = (event) => {
-  if (!event?.date) return null;
-  const year = Number(String(event.date).slice(0, 4));
-  return Number.isFinite(year) ? year : null;
-};
 
 const formatEventDate = (dateValue) => {
   if (!dateValue) return '';
@@ -257,6 +255,8 @@ const omitEditFields = (edits, rowFields) => {
 function EventSelector({
   onEventSelect,
   selectedEventId,
+  tapeYear,
+  currentUserId,
   fightCardAnchor,
   userType = 'user',
   onSelectedEventChange,
@@ -266,17 +266,11 @@ function EventSelector({
   const [allEvents, setAllEvents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeSeasonYear, setActiveSeasonYear] = useState(null);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isAtStart, setIsAtStart] = useState(true);
-  const [isAtEnd, setIsAtEnd] = useState(false);
   const carouselId = useId();
   const carouselRef = useRef(null);
+  const recapRef = useRef(null);
   const cardRefs = useRef([]);
-  const browsingSeasonRef = useRef(false);
-  const hasCenteredOnInit = useRef(false);
-  const selectedEventIdRef = useRef(selectedEventId);
-  const activeSeasonYearRef = useRef(activeSeasonYear);
+  const centeredYear = useRef(null);
   const fetchSequenceRef = useRef(0);
   const [finalizingEventId, setFinalizingEventId] = useState(null);
   const [finalizeFeedback, setFinalizeFeedback] = useState(null);
@@ -327,134 +321,36 @@ function EventSelector({
     carousel.scrollLeft = clampedScrollLeft;
   }, []);
 
-  const seasonYears = useMemo(() => {
-    const years = Array.from(
-      new Set(allEvents.map(getEventSeasonYear).filter((year) => year !== null))
-    );
-    return years.sort((a, b) => a - b);
-  }, [allEvents]);
+  const carousel = useMemo(() => seasonCarousel(allEvents, selectedEventId, tapeYear),
+    [allEvents, selectedEventId, tapeYear]);
+  const { years: seasonYears, year: activeSeasonYear, cards: events, index: currentIndex } = carousel;
+  const { recap, failed, retry } = useSeasonRecap(carousel.tapeYear);
 
-  const latestSeasonYear = seasonYears.length ? seasonYears[seasonYears.length - 1] : null;
-  const currentCalendarYear = new Date().getFullYear();
-  const defaultSeasonYear = seasonYears.includes(currentCalendarYear)
-    ? currentCalendarYear
-    : latestSeasonYear;
-
-  const events = useMemo(() => {
-    if (activeSeasonYear === null) return [];
-    return allEvents.filter((event) => getEventSeasonYear(event) === activeSeasonYear);
-  }, [allEvents, activeSeasonYear]);
+  useEffect(() => {
+    if (carousel.eventId == null) return;
+    if (!areEventIdsEqual(carousel.eventId, selectedEventId) || carousel.tapeYear !== tapeYear) {
+      onEventSelect(carousel.eventId, { tapeYear: carousel.tapeYear });
+    }
+  }, [carousel, selectedEventId, tapeYear, onEventSelect]);
 
   const handleSelect = useCallback((index) => {
-    const event = events[index];
-    if (!event || index === currentIndex) return;
-    setCurrentIndex(index);
-    onEventSelect(event.id, { stayOnCarousel: true });
+    const card = events[index];
+    if (!card || index === currentIndex) return;
+    // A recap keeps the actual finale as its workspace target, never a synthetic event ID.
+    const eventId = card.tapeYear ? events[index - 1].id : card.id;
+    onEventSelect(eventId, { stayOnCarousel: true, tapeYear: card.tapeYear });
   }, [events, currentIndex, onEventSelect]);
 
-  const activeSeasonIndex = seasonYears.findIndex((year) => year === activeSeasonYear);
-  const previousSeasonYear = activeSeasonIndex > 0 ? seasonYears[activeSeasonIndex - 1] : null;
-  const nextSeasonYear = activeSeasonIndex !== -1 && activeSeasonIndex < seasonYears.length - 1
-    ? seasonYears[activeSeasonIndex + 1]
-    : null;
+  const handleSeasonChange = (year) => {
+    const target = seasonSelection(allEvents, year);
+    if (target) onEventSelect(target.eventId, { stayOnCarousel: true, tapeYear: target.tapeYear });
+  };
 
-  const updateScrollBoundaries = useCallback(() => {
-    const carousel = carouselRef.current;
-    if (!carousel) {
-      setIsAtStart(true);
-      setIsAtEnd(true);
-      return;
-    }
-
-    const thresholdPx = 6;
-    const maxScrollLeft = Math.max(0, carousel.scrollWidth - carousel.clientWidth);
-    setIsAtStart(carousel.scrollLeft <= thresholdPx);
-    setIsAtEnd(carousel.scrollLeft >= maxScrollLeft - thresholdPx);
-  }, []);
-
-  useEffect(() => {
-    selectedEventIdRef.current = selectedEventId;
-  }, [selectedEventId]);
-
-  useEffect(() => {
-    activeSeasonYearRef.current = activeSeasonYear;
-  }, [activeSeasonYear]);
-
-  useEffect(() => {
-    if (activeSeasonYear !== null || !defaultSeasonYear) return;
-    setActiveSeasonYear(defaultSeasonYear);
-  }, [activeSeasonYear, defaultSeasonYear]);
-
-  useEffect(() => {
-    if (!allEvents.length || selectedEventId === null || selectedEventId === undefined) return;
-
-    const selectedEvent = allEvents.find((event) => areEventIdsEqual(event.id, selectedEventId));
-    if (!selectedEvent) return;
-
-    const selectedSeasonYear = getEventSeasonYear(selectedEvent);
-    if (selectedSeasonYear === null) return;
-
-    if (selectedSeasonYear !== activeSeasonYearRef.current) {
-      hasCenteredOnInit.current = false;
-      setActiveSeasonYear(selectedSeasonYear);
-    }
-  }, [selectedEventId, allEvents]);
-
-  useEffect(() => {
-    if (!events.length) {
-      setCurrentIndex(0);
-      return;
-    }
-
-    const activeSelectedId = selectedEventIdRef.current;
-    const selectedIdx = activeSelectedId !== null && activeSelectedId !== undefined
-      ? events.findIndex((event) => areEventIdsEqual(event.id, activeSelectedId))
-      : -1;
-
-    if (selectedIdx !== -1) {
-      if (selectedIdx !== currentIndex) {
-        setCurrentIndex(selectedIdx);
-      }
-      return;
-    }
-
-    const upcomingIndex = events.findIndex((event) => event.status === 'Upcoming');
-    const targetIndex = upcomingIndex !== -1 ? upcomingIndex : 0;
-    const targetEvent = events[targetIndex];
-
-    if (targetIndex !== currentIndex) {
-      setCurrentIndex(targetIndex);
-    }
-
-    if (targetEvent && !areEventIdsEqual(targetEvent.id, activeSelectedId)) {
-      onEventSelect(targetEvent.id, { stayOnCarousel: browsingSeasonRef.current });
-      browsingSeasonRef.current = false;
-    }
-  }, [events, currentIndex, onEventSelect]);
-
-  // Center the selected poster once when its identity changes. Native scroll snap
-  // handles the rest without repeated layout reads and delayed retries.
   useLayoutEffect(() => {
     if (!events.length) return;
-    const currentEvent = events[currentIndex];
-
-    // Event data initially renders at index zero before the URL selection is
-    // reconciled. Waiting for that reconciliation keeps the one initial
-    // centering action from turning into a long, interrupted smooth scroll.
-    if (
-      selectedEventId != null && !areEventIdsEqual(currentEvent?.id, selectedEventId)
-    ) {
-      return;
-    }
-
-    const behavior = hasCenteredOnInit.current ? 'smooth' : 'auto';
-    const frame = window.requestAnimationFrame(() => {
-      centerCardAtIndex(currentIndex, behavior);
-      hasCenteredOnInit.current = true;
-      updateScrollBoundaries();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [currentIndex, events, selectedEventId, centerCardAtIndex, updateScrollBoundaries]);
+    centerCardAtIndex(currentIndex, centeredYear.current === activeSeasonYear ? 'smooth' : 'auto');
+    centeredYear.current = activeSeasonYear;
+  }, [currentIndex, activeSeasonYear, events.length, centerCardAtIndex]);
 
   useEffect(() => {
     if (!events.length) return;
@@ -474,9 +370,7 @@ function EventSelector({
     if (!carousel) return;
 
     let settleTimeout;
-    updateScrollBoundaries();
     const onScroll = () => {
-      updateScrollBoundaries();
       window.clearTimeout(settleTimeout);
       settleTimeout = window.setTimeout(() => {
         const center = carousel.scrollLeft + carousel.clientWidth / 2;
@@ -487,14 +381,12 @@ function EventSelector({
       }, 120);
     };
     carousel.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', updateScrollBoundaries);
 
     return () => {
       window.clearTimeout(settleTimeout);
       carousel.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', updateScrollBoundaries);
     };
-  }, [events, handleSelect, updateScrollBoundaries]);
+  }, [events, handleSelect]);
 
   const fetchEvents = useCallback(async () => {
     const fetchSequence = ++fetchSequenceRef.current;
@@ -504,53 +396,26 @@ function EventSelector({
         ttlMs: 120000,
         cacheKey: `${API_URL}/events:v2`,
       });
-      const sortedEvents = [...data].sort((a, b) => new Date(a.date) - new Date(b.date));
+      const sortedEvents = [...data].sort((a, b) => new Date(a.date) - new Date(b.date) || Number(a.id) - Number(b.id));
 
       // Ignore stale async responses.
       if (fetchSequence !== fetchSequenceRef.current) return;
 
       setAllEvents(sortedEvents);
       setIsLoading(false);
-
-      if (sortedEvents.length === 0) {
-        setActiveSeasonYear(null);
-        setCurrentIndex(0);
-        return;
-      }
-
-      const availableSeasonYears = Array.from(
-        new Set(sortedEvents.map(getEventSeasonYear).filter((year) => year !== null))
-      ).sort((a, b) => a - b);
-
-      const fallbackSeasonYear = availableSeasonYears.includes(currentCalendarYear)
-        ? currentCalendarYear
-        : availableSeasonYears[availableSeasonYears.length - 1] ?? null;
-
-      const activeSelectedId = selectedEventIdRef.current;
-      let targetSeasonYear = fallbackSeasonYear;
-
-      if (activeSelectedId !== null && activeSelectedId !== undefined) {
-        const selectedEvent = sortedEvents.find((event) => areEventIdsEqual(event.id, activeSelectedId));
-        const selectedSeasonYear = selectedEvent ? getEventSeasonYear(selectedEvent) : null;
-        if (selectedSeasonYear !== null) {
-          targetSeasonYear = selectedSeasonYear;
-        }
-      }
-
-      hasCenteredOnInit.current = false;
-      setActiveSeasonYear(targetSeasonYear);
     } catch (err) {
       console.error('Error fetching events:', err);
       setError('Failed to load events');
       setIsLoading(false);
     }
-  }, [currentCalendarYear]);
+  }, []);
 
   useEffect(() => {
     fetchEvents();
   }, [fetchEvents]);
 
-  const selectedEvent = events[currentIndex] || null;
+  const workspaceEvent = events[carousel.tapeYear ? currentIndex - 1 : currentIndex] || null;
+  const selectedEvent = carousel.tapeYear ? null : workspaceEvent;
   const canImportFightCard = Boolean(fightCardPreview?.previewToken)
     && !fightCardPreview?.isImported
     && !hasInvalidEditorValues(fightCardPreview?.editableRows || [], fightCardPreviewEdits)
@@ -636,22 +501,8 @@ function EventSelector({
   ), [editablePreviewRows, fightCardPreviewEdits]);
   useEffect(() => {
     if (typeof onSelectedEventChange !== 'function') return;
-    onSelectedEventChange(selectedEvent || null);
-  }, [selectedEvent, onSelectedEventChange]);
-
-  const isPrevSeasonEnabled = Boolean(previousSeasonYear) && isAtStart;
-  const isNextSeasonEnabled = Boolean(nextSeasonYear) && isAtEnd;
-
-  const handleSeasonChange = (targetSeasonYear) => {
-    if (targetSeasonYear === null || targetSeasonYear === undefined) return;
-    if (targetSeasonYear === activeSeasonYear) return;
-    browsingSeasonRef.current = true;
-    hasCenteredOnInit.current = false;
-    setCurrentIndex(0);
-    setActiveSeasonYear(targetSeasonYear);
-    setIsAtStart(true);
-    setIsAtEnd(false);
-  };
+    onSelectedEventChange(workspaceEvent);
+  }, [workspaceEvent, onSelectedEventChange]);
 
   const invalidateEventCaches = useCallback((eventId) => {
     invalidateCache(`${API_URL}/events`);
@@ -1297,8 +1148,9 @@ function EventSelector({
   }, [selectedEventId]);
 
   const handleCarouselKeyDown = (event) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const nextIndex = currentIndex + (event.key === 'ArrowLeft' ? -1 : 1);
+    const nextIndex = {
+      ArrowLeft: currentIndex - 1, ArrowRight: currentIndex + 1, Home: 0, End: events.length - 1,
+    }[event.key];
     if (!events[nextIndex]) return;
     event.preventDefault();
     handleSelect(nextIndex);
@@ -1308,7 +1160,7 @@ function EventSelector({
   if (isLoading || error) {
     return (
       <div>
-        <h2 className="app-content-heading event-selector-heading">Events</h2>
+        <h2 className="app-section-heading event-selector-heading">Events</h2>
         <div className={isLoading ? 'loading-message' : 'error-message'} role={isLoading ? 'status' : 'alert'}>
           {isLoading ? 'Loading events…' : error}
         </div>
@@ -1319,32 +1171,14 @@ function EventSelector({
   return (
     <>
       <div className="event-selector-toolbar">
-        <h2 className="app-content-heading event-selector-heading">Events</h2>
-        <div className="event-season-nav" role="group" aria-label="Season navigation">
-          <button
-            type="button"
-            className="event-season-nav__button"
-            onClick={() => handleSeasonChange(previousSeasonYear)}
-            disabled={!isPrevSeasonEnabled}
-            aria-label={previousSeasonYear ? `Previous season, ${previousSeasonYear}` : 'Previous season'}
-            title={previousSeasonYear && !isPrevSeasonEnabled ? 'Scroll to the first event to change season' : undefined}
-          >
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <div className="event-season-nav__label">
-            {activeSeasonYear ? `${activeSeasonYear} Season` : 'Season'}
-          </div>
-          <button
-            type="button"
-            className="event-season-nav__button"
-            onClick={() => handleSeasonChange(nextSeasonYear)}
-            disabled={!isNextSeasonEnabled}
-            aria-label={nextSeasonYear ? `Next season, ${nextSeasonYear}` : 'Next season'}
-            title={nextSeasonYear && !isNextSeasonEnabled ? 'Scroll to the last event to change season' : undefined}
-          >
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </div>
+        <h2 className="app-section-heading event-selector-heading">Events</h2>
+        <label className="event-season-nav">
+          <select aria-label="Season" value={activeSeasonYear || ''} disabled={!seasonYears.length}
+            onChange={event => handleSeasonChange(Number(event.target.value))}>
+            {seasonYears.map(year => <option key={year} value={year}>{year} Season</option>)}
+          </select>
+          <ChevronDown size={17} aria-hidden="true" />
+        </label>
       </div>
       <div className="event-selector-carousel-container">
         {events.length === 0 ? (
@@ -1359,7 +1193,11 @@ function EventSelector({
               aria-label="Season event posters"
               onKeyDown={handleCarouselKeyDown}
             >
-              {events.map((event, idx) => (
+              {events.map((event, idx) => event.tapeYear ? (
+                <TapePoster key={event.name} year={event.tapeYear} selected={idx === currentIndex}
+                  recap={recap} failed={failed} onSelect={() => handleSelect(idx)}
+                  cardRef={element => { cardRefs.current[idx] = element; }} />
+              ) : (
                 <EventPoster key={event.id} event={event} selected={idx === currentIndex}
                   onSelect={() => handleSelect(idx)} cardRef={(element) => { cardRefs.current[idx] = element; }} />
               ))}
@@ -1372,15 +1210,23 @@ function EventSelector({
                 </button>
                 <span aria-live="polite" aria-atomic="true">
                   {currentIndex + 1} of {events.length}
-                  <span className="sr-only"> · {selectedEvent?.name}</span>
+                  <span className="sr-only"> · {events[currentIndex]?.name}</span>
                 </span>
                 <button type="button" onClick={() => handleSelect(currentIndex + 1)}
-                  aria-label="Next event" aria-controls={carouselId} disabled={currentIndex === events.length - 1}>
+                  aria-label={events[currentIndex + 1]?.tapeYear ? "Next, Tale of the Tape" : "Next event"} aria-controls={carouselId} disabled={currentIndex === events.length - 1}>
                   <ChevronRight size={20} aria-hidden="true" />
                 </button>
               </div>
             )}
-            {fightCardAnchor && (
+            {carousel.tapeYear ? (
+              <button type="button" className="event-fight-card-link" aria-controls="season-highlights"
+                onClick={() => {
+                  recapRef.current?.focus({ preventScroll: true });
+                  recapRef.current?.scrollIntoView({ block: 'start' });
+                }}>
+                View season highlights <ChevronDown size={16} aria-hidden="true" />
+              </button>
+            ) : fightCardAnchor && (
               <a className="event-fight-card-link" href={fightCardAnchor}>
                 Fight card <ChevronDown size={16} aria-hidden="true" />
               </a>
@@ -1388,6 +1234,15 @@ function EventSelector({
           </div>
         )}
       </div>
+      {carousel.tapeYear && (
+        <div id="season-highlights" ref={recapRef} tabIndex={-1}>
+          {failed ? <div role="alert">Couldn’t load the season. <button onClick={retry}>Try again</button></div>
+            : !recap ? <p role="status">Loading season highlights…</p>
+              : <Suspense fallback={<p role="status">Loading season highlights…</p>}>
+                <SeasonRecap key={recap.year} recap={recap} currentUserId={currentUserId} />
+              </Suspense>}
+        </div>
+      )}
       {selectedEvent && userType === 'admin' && (
         <div className="event-admin-panel">
           <div className="event-admin-panel__content">

@@ -1700,31 +1700,31 @@
   margin-bottom: var(--spacing-sm);
 }
 
-.event-selector-toolbar .event-selector-heading { width: auto; margin: 0; }
-.event-season-nav {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
+.event-selector-toolbar .event-selector-heading {
+  width: auto;
+  margin: 0;
+  font-size: var(--heading-section-size);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: rgb(252 251 253 / 76%);
 }
-
-.event-season-nav__label {
-  color: rgba(252, 251, 253, 0.76);
-  font-size: var(--font-size-xs);
-  font-weight: 650;
-  padding-inline: var(--spacing-xs);
-}
-
-.event-season-nav__button {
-  display: inline-grid;
-  width: 44px;
+.event-season-nav { position: relative; }
+.event-season-nav select {
+  appearance: none;
   min-height: 44px;
-  place-items: center;
-  padding: 0;
-  border-radius: var(--radius-xs);
-  background: var(--color-bg-tertiary);
+  padding: 0 38px 0 14px;
+  border: 1px solid rgba(252, 251, 253, .18);
+  border-radius: var(--radius-sm);
+  background: var(--color-control, #1a181b);
+  color: var(--color-white);
+  font-weight: 650;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  color-scheme: dark;
 }
-
-
+.event-season-nav select:hover { background: #242125; }
+.event-season-nav svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+#season-highlights { scroll-margin-top: 72px; }
 .event-admin-tools-toggle,
 .event-admin-control {
   min-height: 44px;

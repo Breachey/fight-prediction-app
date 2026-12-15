@@ -1,0 +1,81 @@
+.event-carousel .event-card.tape-poster {
+  --poster-ink: #090708;
+  position: relative;
+  justify-content: space-between;
+  min-height: max(420px, var(--event-poster-height));
+  background: var(--poster-ink);
+  color: var(--color-white);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.tape-photo, .tape-poster::before {
+  position: absolute;
+  inset: 0 0 38%;
+  width: 100%;
+  height: 62%;
+  object-fit: cover;
+  object-position: 60% center;
+  z-index: -2;
+}
+.tape-poster::before {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(0deg, var(--poster-ink) 1%, #09070880 23%, transparent 60%),
+    linear-gradient(112deg, var(--color-black), transparent 65%);
+}
+.tape-check {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: var(--color-pink);
+  width: 24px;
+  height: 24px;
+  color: var(--color-black);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.tape-title {
+  text-align: left;
+  text-transform: uppercase;
+  margin: 24px 6% 12px;
+  font: 800 3.75rem/.88 'Barlow Condensed', var(--font-family);
+  letter-spacing: -.015em;
+  text-shadow: 0 2px 10px #050000aa;
+}
+.tape-title span { display: block; font-size: .61em; margin-bottom: .14em; letter-spacing: .025em; color: var(--color-pink); }
+.tape-title em { display: inline-block; vertical-align: top; line-height: .93; font-style: normal; font-size: .43em; letter-spacing: 0; margin: .12em 0 0 -.18em; }
+.tape-winner {
+  display: grid;
+  justify-items: center;
+  margin: auto 12px 20px;
+  color: #cecbd0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+}
+.tape-emblem { margin-bottom: 8px; position: relative; height: 120px; aspect-ratio: 200 / 130; display: grid; place-items: center; filter: drop-shadow(0 3px 4px #050000b0); }
+.tape-laurels { color: var(--color-white); position: absolute; inset: 0; width: 100%; height: 100%; }
+.tape-avatars { display: flex; width: 62%; height: 100%; align-items: center; }
+.tape-avatars svg { min-width: 0; }
+.tape-winner-label { display: flex; gap: 8px; align-items: center; color: var(--color-pink); font-size: .75rem; font-weight: 750; text-transform: uppercase; letter-spacing: .16em; }
+.tape-winner > strong { font-size: 3.25rem; letter-spacing: -.035em; line-height: 1.14; font-weight: 850; margin: 3px 0 6px; }
+.tape-winner > strong, .tape-winner b { color: var(--color-white); }
+.tape-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; text-align: center; padding: 12px 0; }
+.tape-poster .tape-stats { border-top: 1px solid var(--glass-button-border); margin-inline: 5%; padding: 18px 0; }
+.tape-stats > span + span { border-left: 1px solid var(--glass-button-border); }
+.tape-stats strong { font-size: 1.375rem; line-height: 1.2; letter-spacing: -.025em; }
+.tape-stats small { display: block; font-size: var(--font-size-xs); font-weight: 450; color: #b7b4b8; margin-top: 3px; }
+@media (max-height: 790px), (max-width: 360px) {
+  .tape-title { font-size: 3rem; margin-top: 20px; }
+  .tape-emblem { height: 100px; }
+  .tape-winner > strong { font-size: 2.5rem; }
+  .tape-stats strong { font-size: 1.1875rem; }
+}
+@media (max-height: 690px) {
+  .tape-title { font-size: 2.625rem; }
+  .tape-emblem { height: 88px; }
+  .tape-poster .tape-stats { padding: 12px 0; }
+  .tape-winner { margin-bottom: 12px; }
+}

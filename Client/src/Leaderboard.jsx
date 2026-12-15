@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronDown, ChevronUp, Crown, RotateCw, Trophy } from 'lucide-react';
+import { ChevronDown, ChevronUp, Crown, RotateCw } from 'lucide-react';
 import { API_URL } from './config';
 import { cachedFetchJson } from './utils/apiCache';
 import { getEventLiveStateChanges, shouldPollEventLeaderboard } from './utils/pollingPolicy';
 import { fetchWithUserSession } from './utils/userSession';
+import SeasonTitles from './components/SeasonTitles';
 import SquidAvatar from './components/SquidAvatar';
 import EventFriendComparison from './components/EventFriendComparison';
 import './Leaderboard.css';
@@ -600,11 +601,7 @@ function LeaderboardCard({ entry, index, isCurrentUser, isPickTwin, isNemesis, s
                 <Crown size={13} aria-hidden="true" /> {crownCount}<span className="sr-only">event {crownCount === 1 ? 'win' : 'wins'}</span>
               </span>
             )}
-            {entry.season_2025_winner && (
-              <span className="leaderboard-card__badge is-trophy" title="2025 season winner">
-                <Trophy size={13} aria-hidden="true" /><span className="sr-only">2025 season winner</span>
-              </span>
-            )}
+            <SeasonTitles player={entry} />
             {isPickTwin && <span className="leaderboard-card__badge is-twin"><span aria-hidden="true">👯</span> Twin</span>}
             {isNemesis && <span className="leaderboard-card__badge is-nemesis"><span aria-hidden="true">😈</span> Nemesis</span>}
           </div>

@@ -82,7 +82,7 @@ function App() {
   const navigate = useNavigate();
   const isMainPage = location.pathname === '/';
   // State for selected event, user info, and loading status
-  const [selectedEventId, setSelectedEventId] = useState(() => readInitialEventId(location.search));
+  const [lastEventId, setLastEventId] = useState(() => readInitialEventId(location.search));
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -92,7 +92,9 @@ function App() {
   const [showAIUsers, setShowAIUsers] = useState(readShowAIUsersPreference);
   const menuRef = useRef(null);
   const workspaceState = resolveWorkspaceState(location.search);
-  const activeWorkspaceView = workspaceState.view;
+  const selectedEventId = workspaceState.eventId || lastEventId;
+  const tapeYear = workspaceState.tapeYear || null;
+  const activeWorkspaceView = tapeYear ? 'highlights' : workspaceState.view;
   const workspaceFocusKey = !location.state?.stayOnCarousel && String(selectedEvent?.id) === String(selectedEventId)
     ? location.key
     : null;
@@ -224,36 +226,36 @@ function App() {
     }
   }, [isMenuOpen]);
 
-  const updateWorkspaceUrl = useCallback((nextEventId, nextView = activeWorkspaceView, { replace = false, stayOnCarousel = false } = {}) => {
+  const updateWorkspaceUrl = useCallback((nextEventId, nextView, { replace = false, stayOnCarousel = false, tapeYear = null } = {}) => {
     const state = stayOnCarousel ? { stayOnCarousel: true } : null;
-    navigate(`/${buildWorkspaceSearch(nextEventId, nextView)}`, { replace, state });
-  }, [activeWorkspaceView, navigate]);
+    navigate(`/${buildWorkspaceSearch(nextEventId, nextView, tapeYear)}`, { replace, state });
+  }, [navigate]);
 
-  const handleEventSelect = useCallback((eventId, { stayOnCarousel = false } = {}) => {
-    setSelectedEventId(eventId);
+  const handleEventSelect = useCallback((eventId, { stayOnCarousel = false, tapeYear: nextTape = null } = {}) => {
+    setLastEventId(eventId);
     try {
       localStorage.setItem(LAST_EVENT_STORAGE_KEY, String(eventId));
     } catch {
       // Storage can be unavailable in private browsing; URL state remains authoritative.
     }
     const currentQueryEventId = new URLSearchParams(location.search).get('event');
-    if (String(currentQueryEventId || '') !== String(eventId)) {
-      updateWorkspaceUrl(eventId, activeWorkspaceView, { replace: !currentQueryEventId, stayOnCarousel });
+    if (String(currentQueryEventId || '') !== String(eventId) || tapeYear !== nextTape) {
+      updateWorkspaceUrl(eventId, workspaceState.view, { replace: !currentQueryEventId, stayOnCarousel, tapeYear: nextTape });
     }
-  }, [activeWorkspaceView, location.search, updateWorkspaceUrl]);
+  }, [workspaceState.view, tapeYear, location.search, updateWorkspaceUrl]);
 
   useEffect(() => {
     if (!isMainPage) return;
     const params = new URLSearchParams(location.search);
     const queryEventId = params.get('event');
     const queryView = params.get('view');
-    if (queryEventId && String(queryEventId) !== String(selectedEventId || '')) {
-      setSelectedEventId(queryEventId);
+    if (queryEventId && String(queryEventId) !== String(lastEventId || '')) {
+      setLastEventId(queryEventId);
     }
     if (!VALID_WORKSPACE_VIEWS.has(queryView)) {
-      updateWorkspaceUrl(queryEventId || selectedEventId, 'picks', { replace: true });
+      updateWorkspaceUrl(queryEventId || lastEventId, 'picks', { replace: true, tapeYear });
     }
-  }, [isMainPage, location.search, selectedEventId, updateWorkspaceUrl]);
+  }, [isMainPage, location.search, lastEventId, tapeYear, updateWorkspaceUrl]);
 
   // Show splash screen while loading
   if (isLoading) {
@@ -321,7 +323,7 @@ function App() {
           <img src={logo} alt="Fight Pix" className="logo" width="400" height="400" />
         </Link>
         <div className="app-header__context">
-          <span>{isMainPage ? selectedEvent?.name || 'Fight Pix' : 'Fight Pix'}</span>
+          <span>{tapeYear ? `${tapeYear} Tale of the Tape` : isMainPage ? selectedEvent?.name || 'Fight Pix' : 'Fight Pix'}</span>
           <small>{user.username}</small>
         </div>
         <div className="app-header-actions">
@@ -392,6 +394,8 @@ function App() {
                 <EventSelector 
                   onEventSelect={handleEventSelect}
                   selectedEventId={selectedEventId}
+                  tapeYear={tapeYear}
+                  currentUserId={user.user_id}
                   fightCardAnchor={activeWorkspaceView === 'picks' ? '#event-fights' : undefined}
                   onSelectedEventChange={setSelectedEvent}
                   userType={user.user_type}
@@ -426,7 +430,7 @@ function App() {
                   showAIUsers={showAIUsers}
                 />
               </div>}
-              {activeWorkspaceView === 'highlights' && <div className="section highlights-section workspace-view">
+              {!tapeYear && activeWorkspaceView === 'highlights' && <div className="section highlights-section workspace-view">
                 <EventHighlights
                   eventId={selectedEventId}
                   focusKey={workspaceFocusKey}
